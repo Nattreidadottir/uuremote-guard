@@ -1,0 +1,25 @@
+{
+  "FixedFileInfo": {
+    "FileVersion": {"Major": 1, "Minor": 2, "Patch": 0, "Build": 0},
+    "ProductVersion": {"Major": 1, "Minor": 2, "Patch": 0, "Build": 0},
+    "FileFlagsMask": "3f",
+    "FileFlags": "00",
+    "FileOS": "040004",
+    "FileType": "01",
+    "FileSubType": "00"
+  },
+  "StringFileInfo": {
+    "Comments": "给网易 UU远程 补一个被控强提醒（原生 Windows 版）",
+    "CompanyName": "UURemoteGuard",
+    "FileDescription": "被控守卫 UURemoteGuard - 被控强提醒",
+    "FileVersion": "1.2.0.0",
+    "InternalName": "UURemoteGuard",
+    "LegalCopyright": "Copyright (c) 2026 nattreidadottir. MIT License.",
+    "OriginalFilename": "被控守卫.exe",
+    "ProductName": "被控守卫 UURemoteGuard",
+    "ProductVersion": "1.2.0"
+  },
+  "VarFileInfo": {
+    "Translation": {"LangID": "0804", "CharsetID": "04B0"}
+  }
+}

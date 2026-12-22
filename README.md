@@ -3,24 +3,14 @@
 给 **网易 UU远程** 补一个“被控强提醒”的跨平台开源小工具。
 
 UU远程 本身在被控时只有一个很容易忽略的「本机被控中」小界面，没有全屏提醒、没有提示音设置。
-**被控守卫** 常驻后台，一旦检测到本机正在被别人远程控制，立刻在**所有显示器**弹出全屏红色警告（大标题 + 警示条 + 60fps 级呼吸边框 + 持续计时），托盘/菜单栏同步红色闪烁；点「我知道了」后顶部保留红色胶囊，每 60 秒若仍在被控会再次全屏提醒。
+**被控守卫** 常驻后台，一旦检测到本机正在被别人远程控制，立刻在你的屏幕上弹出醒目提醒，并可选警报音，
+托盘 / 菜单栏同步红色闪烁；提醒收起后仍被控时，顶部保留红色胶囊 + 角落红点，并按间隔再次提醒。
 
-> 纯视觉、**完全静音**、纯本地、极低占用（macOS 实测常驻 **0.07% 单核 CPU / 13 MB 内存 / 零子进程 / 不联网 / 不读屏幕内容**）。
+> 纯本地、不联网、不读屏幕内容；Windows 为单文件原生 exe（约 2.8 MB，无 .NET / 运行时依赖），
+> macOS 为原生菜单栏 App（实测常驻 0.07% 单核 CPU / 13 MB）。
 
-![macOS 全屏提醒效果](docs/mac-overlay.jpg)
-
----
-
-## ✨ 功能特性
-
-- 🚨 **全屏强提醒**：所有屏幕覆盖（屏蔽级窗口层级，盖过菜单栏/全屏应用），黄黑警示条滚动、红黄呼吸边框、检测信号说明、已持续计时
-- 🧭 **菜单栏 / 托盘常驻**：被控时红色闪烁「被控中」；空闲是盾牌图标；点开可看实时信号、做测试、切换开关、退出
-- 🛑 **一键紧急断开**：全屏界面点「立即断开远控」直接结束被控端推流进程（`UURemoteServer`，UU 守护进程会自动重启它，不影响以后使用）
-- ⏱ **忽略后复提醒**：点「我知道了，继续」/ Esc 后收起全屏，顶部保留「● 本机被控中 00:00:00 · 点击查看」红色胶囊；默认每 60 秒仍在被控则再次全屏提醒
-- 🔒 **纯本地、零联网、零采集**：只读取被控端 helper 进程的 OS 可见元数据（套接字数量、CPU、电源断言、窗口列表），不读屏幕内容、不解析 UU 加密日志、不发送任何数据
-- 🔇 **静音设计**：没有任何警报音/语音播报/音量修改（项目早期版本曾支持，已按使用者要求移除）
-- ⚡ **极低占用**：macOS 全部走进程内 API（无子进程）；Windows 版同样为进程内 Win32 API
-- 🎛 **可调阈值**：评分权重、进入/退出条件、复提醒间隔全部集中在一个配置区
+![Windows 全屏提醒效果](docs/windows-alert.png)
+![Windows 提醒设置](docs/windows-settings.png)
 
 ---
 
@@ -28,61 +18,84 @@ UU远程 本身在被控时只有一个很容易忽略的「本机被控中」�
 
 | 平台 | 形态 | 技术栈 | 状态 |
 |---|---|---|---|
-| **macOS** 11+ | 原生菜单栏 App (`被控守卫.app`，无 Dock 图标) | Swift + AppKit + CoreGraphics + IOKit + libproc | ✅ 已构建、实机验证（含一次真实被控 2~3 秒触发） |
-| **Windows** 10/11 | 免编译源码（PowerShell 5.1 + 内嵌 C# WinForms） | PowerShell + Add-Type（`iphlpapi` / `kernel32` / WinForms 自绘） | 🧪 源码完成，已通过语法与 C# 编译校验，待 Windows 实机校准 |
+| **macOS** 11+ | 原生菜单栏 App（`被控守卫.app`，无 Dock 图标） | Swift + AppKit + CoreGraphics + IOKit + libproc | ✅ 已构建、实机验证（含一次真实被控 2~3 秒触发） |
+| **Windows** 10/11 x64 | 原生桌面软件（安装包 / 绿色版 zip / 单文件 exe），**v1.2.0** | Go 1.23 + Win32 + GDI+（无第三方运行时） | ✅ 已构建、实机验证；真实被控阈值待校准 |
 
-两套实现**检测思路一致**：盯住 UU远程 被控端负责抓屏/编码/推流的 helper 进程 **`UURemoteServer`**。
-> 你主动去控制别的电脑时，忙的是主程序（macOS `UURemote` / Windows `UURemote.exe`），这个 helper 保持空闲 → 不会误报。
+两套实现**检测思路一致**：盯住 UU远程 被控端负责抓屏/编码/推流的 helper 进程
+（macOS `UURemoteServer`；Windows 旧版 `UURemoteServer.exe` / 新版 `GameViewerServer.exe`）。
+> 你主动去控制别的电脑时，忙的是主程序（macOS `UURemote` / Windows `GameViewer.exe` 或 `UURemote.exe`），
+> 这个 helper 保持空闲 → 不会误报。
 
 ---
 
-## 🔍 检测原理
+## 🪟 Windows 版（原生 v1.2.0）
 
-### 监测对象
+完整说明见 [`windows/README.md`](windows/README.md) 与 [`windows/packaging/使用说明.txt`](windows/packaging/使用说明.txt)。
 
-`UURemoteServer`（macOS：`/Applications/UURemote.app/Contents/Helpers/UURemoteServer`；Windows：`UURemoteServer.exe`）。
-它常驻运行，只有**本机被控**时才真正开始抓屏、编码、推流。被控会话建立时，它的系统可见特征会立刻变化。
+### 功能特性
 
-### 信号与权重
+- 🚨 **三种提醒样式**
+  - `全屏提醒`：所有显示器红屏 + 径向呼吸光晕 + 滚动黄黑警示条 + 呼吸边框 + 计时 + 信号说明 + 双按钮
+  - `屏幕边缘提醒`：四周警示边框（per-pixel alpha 分层窗口），中间完全透明不遮挡画面；**提醒栏宽度 12–220 px** 可调
+  - `屏幕角落提醒`：屏幕角落闪烁小红点（完全鼠标穿透、不抢焦点）
+- 🔴 **屏幕角落常驻红点**：被控时在所选角落闪烁；**全屏/边缘提醒被收起、或倒计时自动结束后仍保留**，直到被控结束（顶部同时保留 HUD 胶囊）
+  - **红点大小 8–64 px** 可调；**显示角落可选** 四角全部 / 左上 / 右上 / 左下 / 右下，支持多选（至少保留一个角）
+  - 选择「屏幕角落提醒」样式时自动开启
+- ⏱ **各自独立的提醒时长**（步进 5 秒，0–600 秒）：全屏提醒 / 屏幕边缘提醒 / 警报音各自设置自动结束时间
+- 🔁 **重复提醒**：收起后若仍被控，按可调间隔（10–600 秒，默认 60）再次提醒
+- 🖱 **是否接管鼠标键盘焦点**：可关闭，让提醒只显示画面、鼠标点击穿透，键鼠输入留在你的游戏窗口里
+- 🖥 **自适应分辨率与缩放**：PerMonitorV2，布局/字号按显示器 DPI 与分辨率实时矢量重绘，1080p/4K、100%–200% 清晰不变形
+- 🔊 **警报音**：开关 + 独立音量 0–100%（waveOut 合成 + 软件增益，不改系统音量）+ 试听 + 定时静音
+- 🚀 **开机自启 / 后台无感驻留**：当前用户启动项 `HKCU\...\Run`（免管理员）；关闭主窗口可选最小化托盘继续守护
+- 🧾 **历史记录**：自动记录「本机被控」「控制他人」会话，滚轮浏览、导出 CSV、二次确认清空
+- 🛑 **立即断开远控**：结束 helper 进程；权限不足时自动走 UAC 提权
+- 🧭 **托盘 + 热键**：空闲绿盾 / 被控红闪 / 控他蓝盾；`Ctrl+Alt+G` 收起或重新弹出提醒
+- 📦 **交付形态**：图形安装包（`--silent` 静默安装、写入「应用」卸载项）、绿色版 zip、单文件绿色版
+- 🔒 **隐私**：仅读 OS 公开的进程 / 套接字 / CPU 元数据；不联网、不读屏幕、不读 UU 日志
 
-| 信号 | macOS 实现 | Windows 实现 | 空闲基线 | 被控时（实测/预期） | 权重 |
-|---|---|---|---|---|---|
-| **UDP 套接字** | `proc_pidinfo(PROC_PIDLISTFDS)` + `proc_pidfdinfo(PROC_PIDFDSOCKETINFO)` | `GetExtendedUdpTable(AF_INET/AF_INET6)` 按 OwningPid 过滤 | 0 | **0 → 1+**（WebRTC 媒体流） | **+3** |
-| **TCP 连接数** | 同上，按 family 统计 inet 句柄 | `GetExtendedTcpTable(TCP_TABLE_OWNER_PID_ALL)`（排除 LISTEN） | 1 条长连接 | **1 → 2~3** | 超出基线 +2（≥2 条再 +1） |
-| **电源/休眠断言** | `IOPMCopyAssertionsByProcess`（IOKit） | —（Windows 无对应） | 无 | 备用（实测未触发） | +4 |
-| **CPU 占用** | `proc_pid_rusage` CPU 时间差分 | `GetProcessTimes` CPU 时间差分 | ≈0% | 0.3%~0.66%（硬件编码，较低） | >2% +1 / >5% +2 / >15% +3 |
-| **被控浮层窗口** | `CGWindowListCopyWindowInfo`（排除主窗口） | —（未实现） | 仅主窗口 | 备用（实测未触发） | +1.5 |
+### 构建
 
-> 主战力是 **套接字信号**（真实会话实测：`inet 1→3→2`、`udp 0→1`）；其他信号作为加分项/辅助。
+需要 Go 1.23+、`goversioninfo`、python3（用于清理输出与打 zip）。在仓库根目录执行：
 
-### 评分与状态机（每秒 1 tick）
-
-- **进入被控**：单 tick 总分 **≥ 5** 立即判定；或连续 2 个 tick **≥ 4**
-- **解除被控**：总分 **≤ 1.5** 连续 4 秒（去抖动，避免红屏反复闪）
-- 评分实时展示在面板的「检测信号：…」一行和菜单状态里
-
-真实会话日志（macOS，2026-12-21 23:21）：
-
-```text
-23:21:32.069 tick score=2.0 cpu=0.66% inet=3 udp=0   ← TCP 先变多
-23:21:32.946 tick score=2.0 cpu=0.33% inet=3 udp=0
-23:21:33.977 tick score=5.0 cpu=0.01% inet=2 udp=1   ← UDP 出现，单次≥5
-23:21:34.955 ENTER-CONTROLLED                         ← 判定被控
-23:21:34.977 overlay shown on 1 screen(s)             ← 全屏红屏弹出（连上到弹屏约 2~3 秒）
-23:21:50.951 EXIT-CONTROLLED  (16.0s)                 ← 会话结束，4 秒后解除
+```bash
+cd windows
+./build.sh          # 产物输出到 windows/dist/
 ```
 
-### 防误报
+> 本地开发若 `../dev/toolchain/go` 与 `../dev/gopath/bin/goversioninfo.exe` 存在会自动使用便携工具链；
+> 否则回退到 `PATH` 中的 `go` / `goversioninfo`（`go install github.com/josephspurrier/goversioninfo/cmd/goversioninfo@latest`）。
 
-- 只采样被控端 helper 进程，不看主程序/主窗口（主窗口在窗口检测中被显式排除）
-- 空闲基线运行时自动校准（记录见过的最小空闲 TCP 数）
-- 进入需要高分或连续达标，退出需要连续低分
-- 演示模式（`--demo`/`-Demo`）只弹界面，不走判定
+### 快速开始
 
-### 隐私
+1. 运行安装包（或绿色版 `被控守卫.exe`），托盘出现盾牌图标即守护中。
+2. 右键托盘图标 →「测试提醒：全屏 / 屏幕边缘 / 屏幕角落红点」看 8 秒演示。
+3. 在「提醒」页选择样式、各自时长、红点大小与显示角落、是否接管焦点等；确认后开启「开机自动启动」。
+4. 被控时自动提醒；可在全屏提醒上点「立即断开远控」（会弹 UAC 确认）。
 
-- 不解析 UU 的加密日志（SLOG/xlog），不读屏幕内容，不联网上传，不写系统音量/静音设置
-- 常驻磁盘写入仅每 2 分钟一行心跳日志；日志文件在你本机（`~/Library/Logs/UURemoteGuard/guard.log` 或 `%LOCALAPPDATA%\UURemoteGuard\guard.log`）
+### 跨电脑兼容性（安装位置 / 配置目录 / 版本号）
+
+- **不读取 UU远程 的安装目录、注册表、配置文件或版本号**：只按进程名识别，同时支持 `UURemote*` / `GameViewer*`
+  两代进程名与大小写/分隔符/后缀变体；UU 装在哪个盘、哪个用户、哪个版本都一样。
+- **基线不写死**：每次启动现场学习该机空闲基线（UDP 端口、已建立连接、线程数），自动适配不同电脑与版本。
+- **自身数据固定**：`%LOCALAPPDATA%\UURemoteGuard\`（按 Windows 用户隔离，自动创建）；安装到 `%LOCALAPPDATA%\Programs\UURemoteGuard`。
+- **前提**：64 位 Windows 10/11；启动后前 6 秒为空闲基线学习期（建议开机自启，登录后空闲即完成学习）。
+  若未来 UU 大改版更换了完全不同的进程名或传输特征，需要更新匹配或按探针实测调权重。
+
+### 检测原理与待校准
+
+- 信号与权重：UDP 新套接字 +3；已建立 TCP 超过基线 +2（≥2 条 +3）；CPU >2%/+5%/+15% → +1/+2/+3；
+  线程比基线多 6/+12 → +1/+2；helper 小窗口或含「被控」等标题窗口 +1.5。
+- 判定：单次 ≥5 立即被控；或连续 2 秒 ≥4；解除：连续 4 秒 ≤1.5。
+- ⚠️ **真实被控会话阈值尚未实测**：请空闲运行 `信号探针.exe --probe` 8 秒后，用另一台设备通过 UU远程 连入本机约 20 秒，
+  观察 `score` 是否达到阈值；把探针输出与 `%LOCALAPPDATA%\UURemoteGuard\guard.log` 发 Issue 即可校准（权重集中在 `windows/monitor.go` 顶部）。
+
+### 已完成的实机验证
+
+- 编译与打包：主程序 / 探针 / 安装包 v1.2.0（内嵌图标、PerMonitorV2 manifest、1.2.0 版本信息）
+- 真实桌面 3840×1600 @150%：全屏/边缘提醒、主界面 6 页、安装向导、角落红点位掩码（四角 / 左上+左下 / 右上+右下 / 左上+右下）
+- 模拟点击写入 `corner_mask`（15 → 14 → 15 → 7）；静默安装 / 静默卸载 v1.2.0 复测通过；测试残留已清理
+- 模拟被控（`--test-controlled`）：时长自动收起后 HUD 胶囊 + 红点保留；角落样式 + 警报音定时结束并按间隔再次响铃
+- 已知限制：独占全屏 DirectX 游戏可能盖住全屏提醒（请用边缘/角落样式）；「立即断开远控」需 UAC；未签名可能触发 SmartScreen
 
 ---
 
@@ -122,44 +135,19 @@ BIN="/Users/$USER/Applications/被控守卫.app/Contents/MacOS/UURemoteGuard"
 "$BIN" --demo --silent --hud       # 额外演示「我知道了」→ 顶部胶囊流程
 ```
 
+### macOS 检测原理
+
+监测对象：`UURemoteServer`（`/Applications/UURemote.app/Contents/Helpers/UURemoteServer`）。
+信号：UDP 套接字（+3）、TCP 连接数超过基线（+2/+3）、电源/休眠断言（+4 备用）、CPU 占用（+1/+2/+3）、被控浮层窗口（+1.5 备用）。
+评分状态机每秒 1 tick：单 tick ≥5 立即进入；或连续 2 个 tick ≥4；解除需总分 ≤1.5 连续 4 秒。
+真实会话实测（macOS，2026-12-21）：连上后约 2~3 秒触发全屏提醒，`inet 1→3→2`、`udp 0→1`。
+
 ### 已知限制（macOS）
 
 - 判定依赖网络/CPU 信号；UU 改版换进程结构时需按日志重新校准
 - 全屏警告远程端同样可见，对方也可点掉「我知道了」（有意设计：让对方知道本机在报警）；点掉后 HUD 仍在并每分钟复提醒
 - 当前环境 `launchctl bootstrap` 偶发 error 5，构建脚本会自动回退到 `open -g` 拉起；登录自启依赖 LaunchAgent 文件（重启后若未自启手动开一次 App 即可）
 - 通知中心权限在 ad-hoc 签名下可能被系统拒绝，已用 `osascript` 通知兜底（无声音）
-
----
-
-## 🪟 Windows 版
-
-源码在 `windows/`，**免编译、免安装、无需 .NET/Node**：Windows 10/11 自带的 Windows PowerShell 5.1 直接运行（内嵌 C# 在内存中 `Add-Type` 编译，不落盘 exe）。
-
-### 快速开始
-
-1. 把 `windows/` 整个文件夹拷到 Windows 任意目录（如 `D:\UURemoteGuard\`）
-2. 双击 **`启动被控守卫.vbs`** → 托盘出现盾牌图标即启动成功
-3. 右键托盘图标：`测试提醒（8 秒演示，静音）` 看效果；确认好用后勾选 `登录时自动启动`（写入 `HKCU\...\Run`，通过 `wscript` 静默拉起）
-4. 退出：托盘菜单 `退出被控守卫（停止守护）`
-
-### 实机调试 / 校准
-
-```powershell
-# 信号探针：列出 UU 相关进程 + 每秒打印 pid/cpu/udp/tcp/base/extra/score（可与正式实例并行）
-powershell -NoProfile -ExecutionPolicy Bypass -STA -File .\UURemoteGuard.ps1 -Probe
-# 演示 + 全量日志
-powershell -NoProfile -ExecutionPolicy Bypass -STA -File .\UURemoteGuard.ps1 -Demo -Trace
-```
-
-- 阈值全部集中在 `UURemoteGuard.ps1` 顶部 `$Config`（UDP 权重、TCP 基线、CPU 档位、进入/退出分数、复提醒秒数等），改完重新双击 vbs 即可生效
-- 详细说明与调试步骤见 [`windows/README.md`](windows/README.md)
-- 验证状态：PS 语法解析 0 错误；内嵌 C# 以 `LangVersion 5` + `net8.0-windows` 编译 0 警告 0 错误；**尚未在 Windows 实机运行**，欢迎用 `-Probe` 实测后反馈（Issue / PR）
-
-### Windows 版差异
-
-- 无「休眠断言」「浮层窗口」两个辅助信号（Mac 实测也几乎不触发）
-- 无系统通知横幅（纯视觉：全屏红屏 + 托盘闪烁 + 顶部胶囊）
-- 全屏窗口对独占全屏 DirectX 游戏可能无效（Windows 限制），桌面/普通全屏应用无碍
 
 ---
 
@@ -170,19 +158,23 @@ powershell -NoProfile -ExecutionPolicy Bypass -STA -File .\UURemoteGuard.ps1 -De
 ├── README.md                    # 本文件
 ├── LICENSE                      # MIT
 ├── docs/
-│   └── mac-overlay.jpg          # macOS 全屏提醒效果截图
+│   ├── mac-overlay.jpg          # macOS 全屏提醒效果
+│   ├── windows-alert.png        # Windows 全屏提醒渲染效果
+│   └── windows-settings.png     # Windows 提醒设置页
 ├── macos/                       # macOS 原生版（Swift）
-│   ├── Sources/
-│   │   ├── main.swift           # 监控/状态机/托盘/全屏警告/HUD/警报（已移除声音）
-│   │   └── icon.swift           # 代码生成 App 图标 iconset
-│   ├── build.sh                 # 编译 + 打包 + 安装 + LaunchAgent
-│   └── README.md                # macOS 详细说明
-└── windows/                     # Windows 源码版（PowerShell 5.1 + 内嵌 C#）
-    ├── UURemoteGuard.ps1        # 主程序（配置区 / 监控 / 状态机 / 托盘 / 内嵌 C# 自绘窗体）
-    ├── 启动被控守卫.vbs          # 双击启动（无黑框）
-    ├── Probe-信号探针.cmd        # 控制台实时信号（校准用）
-    ├── Demo-演示提醒.cmd         # 8 秒静音演示
-    └── README.md                # Windows 详细说明与调试指南
+│   ├── Sources/main.swift       # 监控/状态机/菜单栏/全屏警告/HUD
+│   ├── Sources/icon.swift       # 代码生成 App 图标 iconset
+│   ├── build.sh
+│   └── README.md
+└── windows/                     # Windows 原生版（Go + Win32 + GDI+）
+    ├── *.go                     # 主程序、提醒覆盖层、设置界面、监控、安装器、卸载器等
+    ├── internal/art             # 程序化图标绘制
+    ├── internal/version         # 版本常量
+    ├── tools/icongen            # 多尺寸 .ico 生成器
+    ├── packaging/               # manifest / versioninfo / 使用说明.txt
+    ├── build.sh                 # 一键构建 → windows/dist/
+    ├── README.md                # Windows 详细说明
+    └── legacy-ps1/              # 早期 PowerShell 5.1 原型（历史存档）
 ```
 
 ---
@@ -199,16 +191,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -STA -File .\UURemoteGuard.ps1 -De
 | 被控判定延迟 | 约 2~3 秒 |
 | 提醒界面动画 | 仅在红屏显示期间有 CoreAnimation 呼吸/条纹动画，结束即销毁窗口 |
 
-> 优化前每 2 秒 `fork lsof + pmset`（约 1.65% 单核）已重构为 `proc_pidinfo` + `IOPMCopyAssertionsByProcess` 进程内调用，CPU 降为 0.07%。
-
 ---
 
 ## 🗺 路线图 / 待办
 
-- [ ] Windows 实机用 `-Probe` 校准权重、确认 `UURemoteServer.exe` 在真机上的连接基线
-- [ ] Windows 版可选打包成单文件 `被控守卫.exe`（ps2exe / .NET 8 自包含）
-- [ ] Windows 版补充浮层窗口/覆盖层辅助信号
-- [ ] macOS 版开机自启在全新机器上的首次验证
+- [ ] Windows：真实被控会话用 `信号探针.exe --probe` 校准阈值；确认真实「控制他人」与 UAC 断开路径
+- [ ] Windows：在 GitHub Releases 发布预编译安装包 / 绿色版
+- [ ] macOS：开机自启在全新机器上的首次验证
 - [ ] 可选：统一配置文件 / 中英双语界面
 
 ---
@@ -216,7 +205,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -STA -File .\UURemoteGuard.ps1 -De
 ## ⚠️ 免责声明
 
 - 本项目为个人自用安全提醒工具，与网易 / UU远程 官方无关，未使用其任何私有协议或破解手段，仅读取操作系统公开可见的进程/网络元数据。
-- 「立即断开远控」会强制结束 `UURemoteServer` 进程，可能导致当前远控会话中断，请在确认被控非本人授权时使用。
+- 「立即断开远控」会强制结束 UU远程 被控端 helper 进程，可能导致当前远控会话中断，请在确认被控非本人授权时使用。
 - 该工具是**提醒与威慑**，不能替代系统级安全设置；请同时在 UU远程 安全设置里合理配置「允许本设备被控」「单向远控」「远程结束锁屏」等选项。
 
 ---

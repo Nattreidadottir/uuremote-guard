@@ -1,120 +1,174 @@
-# 被控守卫 · Windows 版（源码，免编译免安装）
+# 被控守卫 · Windows 原生版（UURemoteGuard for Windows）
 
-给 Windows 上的 **网易 UU远程** 补一个“被控强提醒”：当别的设备连进来控制这台电脑时，
-在**所有显示器**弹出全屏红色警告（计时 + 滚动警示条 + 呼吸边框），托盘图标红色闪烁，
-点掉后顶部保留红色胶囊，每 60 秒若仍在被控会再次全屏提醒。
-**纯视觉、完全静音、不联网、不读屏幕内容、不修改音量。**
+给 **网易 UU远程** 补一个「被控强提醒」的原生 Windows 桌面软件（当前版本 **v1.2.0**）：
+当本机正在被他人通过 UU远程 控制时，立即按你选择的方式提醒——全屏红屏、屏幕四周警示边框、
+或屏幕角落闪烁红点（可选角落与大小），并可选警报音；全程纯本地运行。
 
-> 实现语言：Windows PowerShell 5.1（Windows 10/11 自带，无需安装任何 SDK/运行时）
-> 界面：WinForms 自绘（内嵌 C#，运行时在内存中 `Add-Type` 编译，不落盘 exe）
-> 这是 Mac 版 `被控守卫` 的 Windows 移植版，检测思路一致：盯被控端 helper 进程 `UURemoteServer.exe`。
+- 实测空闲基线（本机 Windows 11 + 网易 GameViewer）：`GameViewerServer.exe` 常驻，UDP 1 个（端口 62355）、
+  已建立 TCP 1 条、CPU ≈0%、线程 ≈100。
+- 同时支持旧版 `UURemoteServer.exe` / `UURemote.exe` 与新版 `GameViewerServer.exe` / `GameViewer.exe`
+  两代进程名（容忍大小写、分隔符、版本后缀变体），不依赖安装路径、配置目录或版本号。
+
+![Windows 全屏提醒](../docs/windows-alert.png)
 
 ---
 
-## 一、文件说明
+## 一、功能清单
 
-| 文件 | 作用 |
+- **原生 Windows 软件**：Win32 原生窗口 + GDI+ 抗锯齿文字（不依赖系统 ClearType），PerMonitorV2 高 DPI
+- **三种提醒样式**：
+  - `全屏提醒`：所有显示器红屏 + 径向呼吸光晕 + 滚动黄黑警示条 + 呼吸边框 + 计时 + 信号说明 + 双按钮
+  - `屏幕边缘提醒`：四周警示边框（per-pixel alpha 分层窗口），中间完全透明不遮挡画面；**提醒栏宽度 12–220 px** 可调
+  - `屏幕角落提醒`：闪烁小红点（分层窗口、完全鼠标穿透、不抢焦点）
+- **屏幕角落常驻红点**：被控时在所选角落闪烁；**全屏/边缘提醒被收起、或倒计时自动结束后仍保留**，直到被控结束（顶部同时保留 HUD 胶囊）
+  - **红点大小 8–64 px** 可调
+  - **显示角落可自定义**：四角全部 / 左上 / 右上 / 左下 / 右下，可多选（至少保留一个角）
+  - 仅角落样式时自动开启
+- **各自独立的提醒时长**（步进 5 秒，0–600 秒）：
+  - 全屏提醒持续时长（0 = 直到手动关闭；到点自动收起并保留胶囊+红点）
+  - 屏幕边缘提醒持续时长（同上）
+  - 警报音持续时长（0 = 随提醒持续；到点自动静音，画面不受影响；角落样式下到点结束本次响铃并按间隔复提醒）
+- **重复提醒**：收起后若仍被控，按可调间隔（10–600 秒，默认 60）再次提醒
+- **是否接管鼠标键盘焦点**：开启 → 激活窗口、按钮可点、Esc 收起；关闭 → 不抢焦点、鼠标点击穿透，键鼠留在游戏窗口（角落红点始终不抢焦点）
+- **自适应分辨率与缩放**：所有布局/字号按显示器 DPI 与分辨率实时计算（矢量重绘），1080p/4K、100%–200% 缩放下清晰不模糊、不变形
+- **声音**：开关 + 独立音量 0–100%（waveOut 合成警报音 + 软件增益，不改系统音量）+ 试听
+- **开机自启 / 后台无感驻留**：写 `HKCU\...\Run`（`"<exe>" --autostart`，登录后静默驻留托盘）；关闭主窗口可选「最小化托盘继续守护 / 直接退出」
+- **历史记录**：自动记录「本机被控」「控制他人」会话（时间/时长/信号/结束方式），可滚动、导出 CSV、二次确认清空
+- **托盘**：自绘盾牌图标（空闲绿 / 被控红闪 / 控他蓝）；右键菜单（状态、打开主界面、立即断开远控、停止当前提醒、测试全屏/边缘/角落、暂停守护、开机自启、退出）
+- **全局热键** `Ctrl+Alt+G`：收起当前提醒 / 已收起时重新弹出
+- **立即断开远控**：结束 `GameViewerServer.exe` / `UURemoteServer.exe`，权限不足自动走 UAC 提权（`--kill-server`）
+- **单实例**：重复启动唤起主界面（`--demo`/`--demo-edge`/`--demo-corner` 转发给已有实例）
+- **隐私**：仅读 OS 公开的进程/套接字/CPU 元数据；不联网、不读屏幕内容、不读 UU 日志
+- **设置页滚动**：`提醒` 页内容较多，支持鼠标滚轮滚动（层渲染 + 裁剪 + 细滚动条）
+
+---
+
+## 二、交付产物
+
+构建后输出目录（默认 `windows/dist/`，本工作区 `dist/`）：
+
+| 产物 | 说明 |
 |---|---|
-| `UURemoteGuard.ps1` | **主程序源码**（监控逻辑 + 托盘菜单 + 状态机 + UI 调度；内嵌 C# 负责 Win32 采样和自绘窗口） |
-| `启动被控守卫.vbs` | 双击启动（隐藏控制台，无黑框） |
-| `Demo-演示提醒.cmd` | 双击播放一次 8 秒静音演示（看界面效果；若正式实例在跑，会让它播放） |
-| `Probe-信号探针.cmd` | **调试/校准用**：控制台每秒打印 `cpu / udp / tcp / baseline / score`，不建托盘不弹窗，可与正式实例并行 |
-| `README.md` | 本文件 |
-
-日志：`%LOCALAPPDATA%\UURemoteGuard\guard.log`（托盘菜单「打开运行日志」可直接定位）
+| `被控守卫-Setup-1.2.0.exe` | 安装包：中文向导（安装位置 / 桌面快捷方式 / 开机自启 / 立即启动）；当前用户安装免 UAC；注册「应用」卸载项并生成 `uninstall.exe`；支持 `--silent [--dir=路径] [--no-desktop] [--no-autostart]` |
+| `被控守卫-绿色版-1.2.0.zip` | 绿色版压缩包：`被控守卫.exe` + `信号探针.exe` + `运行信号探针.bat` + `使用说明.txt` |
+| `被控守卫.exe` | 单文件绿色版（约 2.8 MB）：拷走即用，设置/历史存 `%LOCALAPPDATA%\UURemoteGuard\` |
+| `信号探针.exe` | 控制台信号探针，用于采集真实被控数据来校准阈值 |
+| `使用说明.txt` | 完整使用说明（功能、检测原理、校准步骤、FAQ） |
 
 ---
 
-## 二、快速开始
+## 三、构建
 
-1. 把整个文件夹拷到 Windows 电脑（任意目录，建议 `D:\UURemoteGuard\`）
-2. 双击 **`启动被控守卫.vbs`** → 托盘出现盾牌图标即启动成功
-3. 右键托盘图标：
-   - `测试提醒（8 秒演示，静音）` → 验证全屏红屏效果
-   - `登录时自动启动` → 勾上后写入 `HKCU\...\Run`（`wscript` 静默拉起 vbs），下次登录自动运行
-   - `退出被控守卫（停止守护）` → 手动退出
-> 第一次运行**不会**自动写开机自启，调试期间不会污染系统；确认好用后再勾「登录时自动启动」。
+依赖：Go 1.23+、[`goversioninfo`](https://github.com/josephspurrier/goversioninfo)、python3（仅用于清理输出目录与打 zip）。
+如需从源码构建，先进入本仓库的 `windows/` 目录：
 
-> 若双击没反应：在该目录打开 PowerShell 执行
-> `powershell -NoProfile -ExecutionPolicy Bypass -STA -File .\UURemoteGuard.ps1 -Trace`
-> 看控制台报错和 `guard.log`。
+```bash
+cd windows
+./build.sh
+```
+
+- 本地开发若 `../dev/toolchain/go` 与 `../dev/gopath/bin/goversioninfo.exe` 存在会自动使用便携工具链（可用 `UUG_DEV` 覆盖）；
+  否则回退到 `PATH` 中的 `go` 与 `goversioninfo`（`go install github.com/josephspurrier/goversioninfo/cmd/goversioninfo@latest`）。
+- 产物输出到 `$UUG_DIST`（默认 `windows/dist/`）。
+- 图标由 `tools/icongen` 程序化生成，`rsrc.syso` / `payload/app.exe` 每次构建时重新生成，均无需提交。
+
+开发自测参数：
+
+```text
+被控守卫.exe --render-ui=out.png --page=0..5 [--state=controlled] [--scale=1.5]
+被控守卫.exe --demo --run-seconds=8 --shot=out.png --shot-delay-ms=1500
+被控守卫.exe --demo-edge / --demo-corner
+被控守卫.exe --test-controlled [--corner-mask=1..15]   # 模拟被控状态，验证 HUD / 红点 / 时长
+被控守卫.exe --trace                                    # 每秒采样写入 guard.log
+```
 
 ---
 
-## 三、在 Windows 实机调试 / 校准（重要）
+## 四、检测原理与跨电脑兼容性
 
-### 1) 先跑信号探针，确认真机信号长什么样
+监测对象：UU远程 被控端 helper 进程（新版 `GameViewerServer.exe` / 旧版 `UURemoteServer.exe`）。
+空闲时它只保持信令连接；本机被控时会新增 UDP 媒体流套接字、新增已建立 TCP 连接、CPU 占用升高、线程数增加。
 
-双击 `Probe-信号探针.cmd`，或：
+| 信号 | 空闲基线（本机实测） | 被控时变化 | 权重 |
+|---|---|---|---|
+| UDP 新套接字 | 1 个（基线端口，如 62355） | 出现基线之外的新端口 | +3 |
+| 已建立 TCP（非 LISTEN） | 1 条（如 `42.186.98.140:443`） | 比基线多 1 条 +2；≥2 条 +3 | +2 / +3 |
+| CPU 占用 | ≈0% | >2% +1 / >5% +2 / >15% +3 | +1/+2/+3 |
+| 线程数 | 约 100 | 比基线多 6 +1；多 12 +2 | +1 / +2 |
+| 被控状态窗口 | 无 | helper 小窗口或标题含「被控」等字样 +1.5 | +1.5 |
 
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -STA -File .\UURemoteGuard.ps1 -Probe
-```
+- 判定：单次评分 ≥ 5 立即被控；或连续 2 秒 ≥ 4；解除：连续 4 秒 ≤ 1.5（防抖）
+- 启动后用 6 秒**现场学习本机空闲基线**（UDP 端口集合、已建立连接、线程数），之后空闲时自动缓慢收紧
+- **控制他人**：同思路监测主程序 `GameViewer.exe` / `UURemote.exe` 的 UDP / 新增连接 / CPU
+- GameViewerServer 以更高权限运行：CPU/句柄通过 `NtQuerySystemInformation` 读取（普通权限可读）；
+  「立即断开远控」普通权限被拒绝时自动走 UAC 提权
 
-探针会先列出所有 UU远程 相关进程（pid / 进程名 / 路径），然后每秒打印一行：
+### 换一台电脑会失效吗？（安装位置 / 用户目录 / 版本号）
 
-```
-[00:12:01] pid=12345  cpu=  0.00%  udp=0  tcp=1  base=1  extra=0  score=0.0   ← 空闲基线
-[00:13:20] pid=12345  cpu= 12.40%  udp=2  tcp=3  base=1  extra=2  score=7.0   ← 被控中
-```
+**不会依赖这些差异：**
 
-**用手机/另一台电脑连一次这台 Windows**，对比连接前后的数值，确认真机上：
-- 被控端 helper 是不是 `UURemoteServer.exe`（探针第一段会列出，若名字不同告诉我）
-- 空闲时 `udp / tcp` 基线是多少
-- 被控时 `udp` 是否 > 0、`tcp` 是否比基线多、`cpu` 大概多少
+- **不读 UU 的安装目录 / 注册表 / 配置文件 / 版本号**：只按进程名识别，支持 `UURemote*` 与 `GameViewer*` 两代名称及变体，
+  不写死任何盘符或路径；UU 装在哪个盘、哪个用户目录、哪个版本都一视同仁。
+- **不写死网络基线**：不同版本/不同机器的空闲 UDP 端口、连接数、线程数都不同，每次启动现场学习本机基线。
+- **自身配置按 Windows 用户隔离**：`%LOCALAPPDATA%\UURemoteGuard\`（`settings.json` / `history.jsonl` / `guard.log`），
+  不存在会自动创建；安装包默认装到 `%LOCALAPPDATA%\Programs\UURemoteGuard`，当前用户免 UAC。
+- **命令行与自启动均用当前 exe 真实路径**（`os.Executable()`），安装目录任意。
 
-### 2) 按真机数据调参数
+**前提与注意：**
 
-`UURemoteGuard.ps1` 顶部 `$Config` 集中了所有阈值（不用改逻辑）：
+- 仅支持 64 位 Windows 10 / 11（`amd64`）。
+- 若启动时本机**已经**处于被控中，最初 6 秒基线学习可能把被控状态当成空闲基线而漏掉这一次；
+  建议开启开机自动启动（登录后空闲时即完成学习）。
+- 若未来 UU远程 大改版换了完全不含 `UURemote` / `GameViewer` 的进程名，或彻底改变连接特征，需要更新名称匹配或按实测调权重。
+- 阈值集中在 `windows/monitor.go` 顶部常量区。
 
-```powershell
-WeightUdp          = 3.0   # 出现 UDP 套接字 → +3
-WeightExtraConn    = 2.0   # TCP 比基线多 1 条 → +2（多 ≥2 条再 +1）
-CpuHigh = 0.15 / CpuMid = 0.05 / CpuLow = 0.02   # CPU 档位 +3/+2/+1
-EnterScoreImmediate = 5.0  # 单 tick 达到立刻判被控
-EnterScoreSustain   = 4.0  # 连续 2 个 tick 达到判被控
-ExitScore           = 1.5  # 连续 4 个 tick <= 此值解除
-DefaultBaselineInet = 2    # 空闲 TCP 基线初值（运行中会自动取更小空闲值）
-```
+### 尚需一次真实被控校准
 
-### 3) 带日志运行
+自动化测试无法伪造他人的 UU远程 会话，**「真实被控」路径的阈值尚未用真实会话验证**。校准方式：
 
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -STA -File .\UURemoteGuard.ps1 -Trace
-```
-每个 tick 都会写入日志（含 `score/cpu/udp/tcp/baseline`），把日志或探针截图发我即可继续迭代。
-调试时可在代码里直接打断点/改完重新双击 vbs 即可（无编译步骤）。
-
----
-
-## 四、检测原理（与 Mac 版对应）
-
-监控对象：**`UURemoteServer.exe`**（UU远程 被控端负责抓屏/编码/推流的 helper 进程；空闲常驻，控制别人时忙的是主程序 `UURemote.exe`，所以不会误报）。
-每 1 秒采样（全部进程内 Win32 API，不启子进程）：
-
-| 信号 | Windows 实现 | 空闲基线 | 含义 | 权重 |
-|---|---|---|---|---|
-| UDP 套接字 | `iphlpapi` `GetExtendedUdpTable(AF_INET/AF_INET6)` 按 OwningPid 过滤 | 0 | WebRTC 媒体流 | +3 |
-| TCP 连接数 | `GetExtendedTcpTable(TCP_TABLE_OWNER_PID_ALL)`，排除 LISTEN | 约 1 条 | 会话建立 | 超出基线 +2（≥2 条 +3） |
-| CPU 占用 | `OpenProcess` + `GetProcessTimes` 两次差分 | ≈0% | 正在编码 | >2% +1 / >5% +2 / >15% +3 |
-
-评分 ≥5 立即判被控；连续 2 秒 ≥4 也判被控；连续 4 秒 ≤1.5 解除。
-
-**提醒行为**：全屏红屏（所有显示器、TopMost、覆盖任务栏）→「立即断开远控」= `Stop-Process -Force` 结束 `UURemoteServer.exe`（UU 守护进程会自动重启它，实测 Mac 版约 3 秒）；
-「我知道了，继续」/ Esc → 隐藏全屏，顶部红色胶囊，默认 60 秒复提醒。**无任何声音/语音代码。**
+1. 空闲状态运行 `信号探针.exe --probe`（或双击 `运行信号探针.bat`），等约 8 秒看到 `baseline-learned`；
+2. 用手机 / 另一台电脑通过 UU远程 连入这台 Windows 约 20 秒；
+3. 观察 `server#... score=...` 是否升到 ≥5（或连续两次 ≥4）；若未达标，把探针输出与
+   `%LOCALAPPDATA%\UURemoteGuard\guard.log` 反馈到 GitHub Issue，按实测调整权重。
 
 ---
 
-## 五、已做的静态校验（在 macOS 上）
+## 五、实机验证记录
 
-- `UURemoteGuard.ps1` 整体通过 PowerShell 语法解析：**0 错误**（4458 tokens）
-- 内嵌 C# 代码以 `LangVersion 5`、`net8.0-windows / WinForms` 单独编译通过：**0 警告 0 错误**（确保 PowerShell 5.1 自带的老 csc 也能编译）
-- ⚠️ 但**界面与检测逻辑尚未在 Windows 实机运行过**（无 Windows 环境），所以请先跑 `Probe-信号探针.cmd` 确认信号，再启动正式实例；有任何报错把控制台输出或 `guard.log` 发回即可。
+- ✅ 编译：主程序 / 探针 / 安装包（v1.2.0）构建通过；exe 内嵌图标、manifest（PerMonitorV2）与 1.2.0 版本信息资源
+- ✅ 真实桌面（3840×1600 @150%）：
+  - 全屏 / 边缘提醒与主界面 6 页、安装向导
+  - 角落红点：四角、仅左上+左下、仅右上+右下、仅左上+右下等位掩码（`--corner-mask`）抓屏验证，日志 `wins=2 mask=...`
+  - 模拟点击「左上」「四角全部」「右下」→ `settings.json` 的 `corner_mask` 正确写入（15 → 14 → 15 → 7）
+- ✅ 模拟被控（`--test-controlled` 开发验证开关）：
+  - 全屏 5 秒自动收起 → 保留 HUD 胶囊 + 四角红点；边缘 3 秒自动收起 → 红点按新尺寸重建
+  - 角落样式（无声）仅红点不弹 HUD；角落样式 + 警报音 2 秒 → 到点停铃，间隔后再次响铃
+  - 全屏 demo + 警报音 2 秒 → 到点仅停声，画面继续
+- ✅ 不接管焦点的边缘提醒（`take_focus=false`）：分层窗口显式 `ShowWindow(SW_SHOWNOACTIVATE)` 后可见
+- ✅ 6 秒基线学习（`udp=1 [62355] estab=1 threads=100`）、探针输出、声音 waveOut、模拟点击改设置
+- ✅ v1.2.0 静默安装 / 静默卸载复测通过（文件、`uninstall.exe`、卸载后清理干净）；测试残留数据已清理
+- 🔧 加固：进程名匹配改为「精确名 + 变体规则」；窗口启发式仅对 helper 进程的小窗口生效，避免不同版本 GUI 小窗口误报
+- ⏳ 待实测：真实被控会话触发阈值（见上「校准」）；「控制他人」阈值；`立即断开远控` 的 UAC 提权路径
 
-## 六、已知差异 / 待实机确认
+---
 
-- 本源码在 macOS 上编写，**尚未在 Windows 实机运行过**；首次运行若报错请把控制台错误或 `guard.log` 发回。
-- Windows 版暂未加入 Mac 版的「休眠断言」「浮层窗口」两个辅助信号（Mac 实测也几乎不触发，主战力是套接字），需要的话可按探针数据再加。
-- 全屏窗口对独占全屏游戏/DirectX 全屏可能被盖住（Windows 限制），桌面/普通全屏应用无碍。
-- 托盘图标是运行时绘制的，形态与 Mac 版盾牌图标略有差异；后续可用 `ps2exe`/WiX 等包装成 `被控守卫.exe`（需要时再加）。
-- 系统通知横幅：Windows 版未做（避免可能的通知提示音），以全屏红屏 + 托盘闪烁 + 顶部胶囊为准。
+## 六、已知限制
+
+- 独占全屏 DirectX 游戏上，全屏提醒可能被游戏盖住（Windows 限制）：请用「屏幕边缘提醒 / 屏幕角落提醒」或把游戏设为无边框窗口
+- 「立即断开远控」需要 UAC 管理员确认（helper 进程权限更高）
+- 未做代码签名：首次运行可能触发 SmartScreen「更多信息 → 仍要运行」
+- 「控制他人」检测为启发式，未经真实控他会话校准
+- `legacy-ps1/` 为早期 PowerShell 5.1 原型（已被本 Go 原生版取代，仅作历史存档）
+
+## 七、目录结构
+
+```text
+windows/
+├── *.go                    ← 主程序源码（入口 app.go / main.go；监控 monitor.go / probe.go）
+├── internal/art            ← 程序化图标绘制
+├── internal/version        ← 版本常量
+├── packaging/              ← manifest、versioninfo、使用说明.txt
+├── tools/icongen           ← 多尺寸 .ico 生成器
+├── build.sh                ← 一键构建（图标→资源→主程序→探针→安装包→zip）
+└── legacy-ps1/             ← 旧版 PowerShell 原型（历史存档）
+```

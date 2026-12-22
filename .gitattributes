@@ -4,3 +4,13 @@
 *.ps1 -text
 *.cmd text eol=crlf
 *.vbs text eol=crlf
+
+# Windows 原生版（Go）源码 / 脚本 / 文档统一 LF，避免 Git Bash 执行 build.sh 出现 \r 问题
+*.sh text eol=lf
+*.go text eol=lf
+*.md text eol=lf
+*.json text eol=lf
+*.txt text eol=lf
+*.png binary
+*.jpg binary
+*.ico binary
