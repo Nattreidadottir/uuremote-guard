@@ -109,6 +109,17 @@ func buildDemoApp(args []string) *App {
 		a.cfg.TakeFocus = false
 	}
 	a.cfg.StartMinimized = hasArg(args, "--startmin")
+	if v, ok := argVal(args, "--upd-status"); ok {
+		st := UpdateState{Status: v, Latest: argValDefault(args, "--upd-ver", "1.3.0")}
+		switch v {
+		case "downloading":
+			st.Total = 2852864
+			st.Done = st.Total * int64(argIntDefault(args, "--upd-pct", 42)) / 100
+		case "error":
+			st.Err = argValDefault(args, "--upd-err", "无法连接 GitHub（请求超时）")
+		}
+		a.upd = st
+	}
 	a.page = page
 	a.dpi = int(math.Round(96 * scale))
 	a.startedAt = time.Now().Add(-time.Hour - 2*time.Minute)

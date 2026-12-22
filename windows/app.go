@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 	"unsafe"
@@ -74,6 +75,14 @@ type App struct {
 	trace     bool
 	shotPath  string
 	devHoldCtrl bool // dev flag: --test-controlled keeps the simulated controlled state for UI testing
+
+	// auto update
+	singleMutex      uintptr
+	updMu            sync.Mutex
+	upd              UpdateState
+	updBusy          bool
+	updNextAutoCheck time.Time
+	oldExeCleanup    string
 }
 
 var theApp *App
@@ -198,9 +207,11 @@ func realMain() {
 	}
 
 	// ---- single instance (UUG_DEV_NEW_INSTANCE=1 lets automated UI tests run alongside a real instance) ----
+	var singleMutex uintptr
 	if os.Getenv("UUG_DEV_NEW_INSTANCE") != "1" {
 	mutex, _, mErr := pCreateMutexW.Call(0, 0, uintptr(unsafe.Pointer(u16p(`Local\UURemoteGuard_Win_SingleInstance`))))
 	_ = mutex
+	singleMutex = mutex
 	if errno, ok := mErr.(syscall.Errno); ok && errno == ERROR_ALREADY_EXISTS {
 		if hw := findTrayWindow(); hw != 0 {
 			if hasArg(args, "--demo") {
@@ -220,8 +231,10 @@ func realMain() {
 	// ---- init ----
 	a := newApp()
 	theApp = a
+	a.singleMutex = singleMutex
 	a.startedAt = time.Now()
 	a.trace = hasArg(args, "--trace")
+	a.initUpdateCleanup()
 	a.cfg = loadConfig()
 	a.hist = loadHistory()
 	a.samp = newSampler()

@@ -4,7 +4,6 @@ package version
 const (
 	AppName    = "被控守卫"
 	AppNameEn  = "UURemoteGuard"
-	Version    = "1.2.1"
 	Company    = "UURemoteGuard"
 	Copyright  = "Copyright (c) 2026 nattreidadottir"
 	RepoURL    = "https://github.com/Nattreidadottir/uuremote-guard"
@@ -12,3 +11,6 @@ const (
 	ConfigDir  = "UURemoteGuard"
 	RunKeyName = "UURemoteGuard"
 )
+
+// Version is a var so release/test builds can override it with -ldflags -X.
+var Version = "1.3.0"

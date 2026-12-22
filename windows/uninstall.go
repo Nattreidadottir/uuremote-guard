@@ -46,7 +46,7 @@ func registerUninstallEntry(dir string) {
 	regSetDWORD(uninstallKeyPath, "NoRepair", 1)
 	regSetDWORD(uninstallKeyPath, "EstimatedSize", 3200) // KB
 	regSetDWORD(uninstallKeyPath, "VersionMajor", 1)
-	regSetDWORD(uninstallKeyPath, "VersionMinor", 1)
+	regSetDWORD(uninstallKeyPath, "VersionMinor", 3)
 }
 
 // uninstallFiles are the only files the uninstaller will remove from the install folder.

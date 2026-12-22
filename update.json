@@ -1,0 +1,11 @@
+{
+  "version": "1.3.0",
+  "tag": "v1.3.0",
+  "notes": "新增通过 GitHub Releases 自动检查并更新；修复提醒页遮挡侧栏与滚动点击错位；关闭提醒后同一次被控不再自动弹窗。",
+  "html_url": "https://github.com/Nattreidadottir/uuremote-guard/releases/tag/v1.3.0",
+  "exe_url": "https://github.com/Nattreidadottir/uuremote-guard/releases/download/v1.3.0/UURemoteGuard.exe",
+  "exe_size": 6417920,
+  "exe_sha256": "f22dc8f30fa214229ddfceb04123890bdc8d57c57b31442cc2b87350f386c8ea",
+  "setup_url": "https://github.com/Nattreidadottir/uuremote-guard/releases/download/v1.3.0/UURemoteGuard-Setup-1.3.0.exe",
+  "zip_url": "https://github.com/Nattreidadottir/uuremote-guard/releases/download/v1.3.0/UURemoteGuard-portable-1.3.0.zip"
+}

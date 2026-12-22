@@ -35,6 +35,7 @@ type Config struct {
 	StartMinimized     bool   `json:"start_minimized"` // do not open the main window on manual launch
 	CloseBehavior      string `json:"close_behavior"`  // "tray" | "exit"
 	FirstRunDone       bool   `json:"first_run_done"`
+	AutoUpdate         bool   `json:"auto_update"` // check GitHub Releases on startup & every 6h, auto install when idle
 	// LegacyDurationSec is the v1.0 single duration; migrated into Full/Edge on load.
 	LegacyDurationSec int `json:"duration_sec,omitempty"`
 }
@@ -57,6 +58,7 @@ func defaultConfig() Config {
 		StartMinimized:     false,
 		CloseBehavior:      "tray",
 		FirstRunDone:       false,
+		AutoUpdate:         true,
 	}
 }
 

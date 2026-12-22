@@ -297,6 +297,7 @@ func (a *App) housekeeping(now time.Time) {
 	}
 	a.updateTray(now)
 	a.syncCornerDots(now)
+	a.updateHousekeeping(now)
 }
 
 // afterMonitorTick is called once per second after the monitor tick.

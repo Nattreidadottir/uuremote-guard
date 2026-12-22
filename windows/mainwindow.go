@@ -925,6 +925,24 @@ func (a *App) pageGeneral(u *UI) {
 	u.button("openData", x+146, y+48, 112, 32, "打开数据目录", 0, true)
 	u.button("relearn", x+268, y+48, 136, 32, "重新学习空闲基线", 0, true)
 	u.ellipsis(x+24, y+98, w-48, "数据目录："+appDataDir()+"　（settings.json · history.jsonl · guard.log）", colTextFaint, 10, 400, faceUI)
+
+	// software update
+	y = 544.0
+	h = 108.0
+	u.card(x, y, w, h)
+	u.textL(x+24, y+24, "软件更新", colText, 13.5, 700, faceUI)
+	u.textL(x+108, y+24, "通过 GitHub Releases 自动检查并下载新版本", colTextFaint, 10.5, 400, faceUI)
+	updSnap := a.updateSnapshot()
+	updToggleOn := updSnap.Status != "applying"
+	u.toggle("autoUpdate", x+w-24, y+24, a.cfg.AutoUpdate, updToggleOn)
+	updTxt, updCol, updBtnLabel, updBtnOn := a.updateStatusForUI()
+	u.ellipsis(x+24, y+64, w-176, updTxt, updCol, 11, 500, faceUI)
+	updStyle := 0
+	if updSnap.Status == "ready" {
+		updStyle = 1
+	}
+	u.button("checkUpdate", x+w-24-108, y+64-15, 108, 30, updBtnLabel, updStyle, updBtnOn)
+	u.textL(x+24, y+92, "自动更新开启时：启动后检查，发现新版本自动下载并校验，远控或提醒结束后自动重启生效", colTextFaint, 10, 400, faceUI)
 }
 
 func (a *App) pageHistory(u *UI) {
@@ -1356,6 +1374,25 @@ func (a *App) onMainClick(id string) {
 		shellExecute(a.hwndMain, "open", appDataDir(), "", SW_SHOWNORMAL)
 	case "openRepo":
 		shellExecute(a.hwndMain, "open", version.RepoURL, "", SW_SHOWNORMAL)
+	case "autoUpdate":
+		a.cfg.AutoUpdate = !a.cfg.AutoUpdate
+		if a.cfg.AutoUpdate {
+			a.updNextAutoCheck = time.Now().Add(2500 * time.Millisecond)
+			a.setNote("已开启自动更新：将自动检查并下载新版本")
+		} else {
+			a.setNote("已关闭自动检查更新（仍可手动检查）")
+		}
+		needSave = true
+	case "checkUpdate":
+		snap := a.updateSnapshot()
+		switch snap.Status {
+		case "ready":
+			a.requestApplyUpdate()
+		case "checking", "downloading", "applying":
+			// already busy: status line shows progress
+		default:
+			a.startUpdateCheck(true)
+		}
 	case "relearn":
 		a.mon.Learning = true
 		a.mon.LearnTicks = 0

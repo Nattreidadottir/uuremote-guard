@@ -21,6 +21,7 @@ const (
 	cmdAutoStart   = 7
 	cmdExit        = 8
 	cmdDemoCorner  = 9
+	cmdCheckUpdate = 10
 	hotkeyId       = 0x5151
 )
 
@@ -222,6 +223,7 @@ func (a *App) showTrayMenu() {
 		fAuto |= MF_CHECKED
 	}
 	add(cmdAutoStart, fAuto, "开机自动启动")
+	add(cmdCheckUpdate, MF_STRING, "检查软件更新…")
 	add(0, MF_SEPARATOR, "")
 	add(cmdExit, MF_STRING, "退出被控守卫")
 
@@ -254,6 +256,12 @@ func (a *App) onTrayCommand(cmd int) {
 		a.cfg.LaunchAtLogin = !a.cfg.LaunchAtLogin
 		a.saveAndApply()
 		a.onStateChanged()
+	case cmdCheckUpdate:
+		a.page = 3
+		a.scrollHist = 0
+		a.scrollMain = 0
+		a.showMainWindow()
+		a.startUpdateCheck(true)
 	case cmdExit:
 		a.quitApp()
 	}
@@ -376,6 +384,9 @@ func trayWndProc(hwnd, msg, wp, lp uintptr) uintptr {
 		default:
 			a.startDemo("full")
 		}
+		return 0
+	case WM_APP + 11:
+		a.onUpdateEvent(int(wp))
 		return 0
 	case WM_CLOSE:
 		return 0
