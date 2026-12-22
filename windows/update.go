@@ -115,9 +115,58 @@ func regQueryDWORD(subkey, value string) (uint32, bool) {
 	return data, true
 }
 
-// windowsSystemProxy reads the current user's "Internet Settings" proxy
-// (e.g. Clash / Mihomo system proxy) so auto-update works when launched from
-// Explorer where proxy environment variables are usually absent.
+// parseProxySetting parses "host:port" or "http=host:port;https=host:port;socks=host:port".
+func parseProxySetting(raw string) *url.URL {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil
+	}
+	if strings.Contains(raw, "=") {
+		pick := ""
+		for _, want := range []string{"https", "http", "socks"} {
+			for _, part := range strings.Split(raw, ";") {
+				kv := strings.SplitN(strings.TrimSpace(part), "=", 2)
+				if len(kv) == 2 && strings.EqualFold(kv[0], want) && strings.TrimSpace(kv[1]) != "" {
+					pick = strings.TrimSpace(kv[1])
+					break
+				}
+			}
+			if pick != "" {
+				break
+			}
+		}
+		raw = pick
+	}
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil
+	}
+	if !strings.Contains(raw, "://") {
+		raw = "http://" + raw
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return nil
+	}
+	return u
+}
+
+// windowsStoredProxyURL reads HKCU Internet Settings ProxyServer (even when
+// ProxyEnable is 0; it is used as fallback / acceleration candidate).
+func windowsStoredProxyURL() *url.URL {
+	if os.Getenv("UUG_UPDATE_NO_PROXY") == "1" {
+		return nil
+	}
+	srv, ok := regQueryString(`Software\Microsoft\Windows\CurrentVersion\Internet Settings`, "ProxyServer")
+	if !ok {
+		return nil
+	}
+	return parseProxySetting(srv)
+}
+
+// windowsSystemProxy returns the active Windows system proxy (e.g. Clash /
+// Mihomo system proxy), so auto-update works when launched from Explorer
+// where proxy environment variables are usually absent.
 func windowsSystemProxy() func(*http.Request) (*url.URL, error) {
 	if os.Getenv("UUG_UPDATE_NO_PROXY") == "1" {
 		return nil
@@ -126,62 +175,126 @@ func windowsSystemProxy() func(*http.Request) (*url.URL, error) {
 	if !ok || on == 0 {
 		return nil
 	}
-	srv, ok := regQueryString(`Software\Microsoft\Windows\CurrentVersion\Internet Settings`, "ProxyServer")
-	srv = strings.TrimSpace(srv)
-	if !ok || srv == "" {
-		return nil
-	}
-	// ProxyServer may be "host:port" or "http=host:port;https=host:port;socks=host:port".
-	pick := srv
-	if strings.Contains(srv, "=") {
-		pick = ""
-		for _, part := range strings.Split(srv, ";") {
-			kv := strings.SplitN(strings.TrimSpace(part), "=", 2)
-			if len(kv) == 2 && strings.EqualFold(kv[0], "https") && strings.TrimSpace(kv[1]) != "" {
-				pick = strings.TrimSpace(kv[1])
-				break
-			}
-		}
-		if pick == "" {
-			for _, part := range strings.Split(srv, ";") {
-				kv := strings.SplitN(strings.TrimSpace(part), "=", 2)
-				if len(kv) == 2 && strings.EqualFold(kv[0], "http") && strings.TrimSpace(kv[1]) != "" {
-					pick = strings.TrimSpace(kv[1])
-					break
-				}
-			}
-		}
-	}
-	if pick == "" {
-		return nil
-	}
-	if !strings.Contains(pick, "://") {
-		pick = "http://" + pick
-	}
-	u, err := url.Parse(pick)
-	if err != nil || u.Host == "" {
+	u := windowsStoredProxyURL()
+	if u == nil {
 		return nil
 	}
 	return http.ProxyURL(u)
 }
 
+func envUpdateProxyURL() *url.URL {
+	for _, k := range []string{"HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy", "HTTP_PROXY", "http_proxy"} {
+		if v := strings.TrimSpace(os.Getenv(k)); v != "" {
+			if u := parseProxySetting(v); u != nil {
+				return u
+			}
+		}
+	}
+	return nil
+}
+
 func updateHTTPProxy() func(*http.Request) (*url.URL, error) {
+	if os.Getenv("UUG_UPDATE_NO_PROXY") == "1" {
+		return nil
+	}
 	if p := windowsSystemProxy(); p != nil {
 		return p
 	}
 	return http.ProxyFromEnvironment
 }
 
-func newUpdateHTTPClient(timeout time.Duration) *http.Client {
+func newUpdateHTTPClientProxy(timeout time.Duration, proxy func(*http.Request) (*url.URL, error)) *http.Client {
 	tr := &http.Transport{
-		Proxy:                 updateHTTPProxy(),
-		DialContext:           (&net.Dialer{Timeout: 15 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
-		TLSHandshakeTimeout:   15 * time.Second,
+		Proxy:                 proxy,
+		DialContext:           (&net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
+		TLSHandshakeTimeout:   12 * time.Second,
 		ResponseHeaderTimeout: 25 * time.Second,
 		ExpectContinueTimeout: 1 * time.Second,
 		ForceAttemptHTTP2:     true,
 	}
 	return &http.Client{Timeout: timeout, Transport: tr}
+}
+
+func newUpdateHTTPClient(timeout time.Duration) *http.Client {
+	return newUpdateHTTPClientProxy(timeout, updateHTTPProxy())
+}
+
+// updateFetchClients returns ordered metadata clients: configured system/env
+// proxy first, then the stored ProxyServer (even if ProxyEnable=0), then direct.
+func updateFetchClients() []*http.Client {
+	var out []*http.Client
+	seen := map[string]bool{}
+	add := func(proxy func(*http.Request) (*url.URL, error), key string) {
+		if seen[key] {
+			return
+		}
+		seen[key] = true
+		out = append(out, newUpdateHTTPClientProxy(15*time.Second, proxy))
+	}
+	primary := updateHTTPProxy()
+	primaryKey := "direct"
+	if os.Getenv("UUG_UPDATE_NO_PROXY") != "1" {
+		if windowsSystemProxy() != nil {
+			primaryKey = "win:" + proxyKey(windowsStoredProxyURL())
+		} else if ep := envUpdateProxyURL(); ep != nil {
+			primaryKey = "env:" + proxyKey(ep)
+		}
+	}
+	add(primary, primaryKey)
+	if os.Getenv("UUG_UPDATE_NO_PROXY") != "1" {
+		if u := windowsStoredProxyURL(); u != nil {
+			add(http.ProxyURL(u), "win:"+proxyKey(u))
+		}
+		add(nil, "direct")
+	}
+	return out
+}
+
+func proxyKey(u *url.URL) string {
+	if u == nil {
+		return "direct"
+	}
+	return u.String()
+}
+
+func proxyLabel(u *url.URL) string {
+	if u == nil {
+		return "direct"
+	}
+	return u.String()
+}
+
+// downloadProxyChoices returns ordered download routes: a stored Windows proxy
+// (fast path on machines with a local Clash/Mihomo proxy), env proxy, then direct.
+func downloadProxyChoices() []*url.URL {
+	if os.Getenv("UUG_UPDATE_NO_PROXY") == "1" {
+		return []*url.URL{nil}
+	}
+	if v := strings.TrimSpace(os.Getenv("UUG_UPDATE_PROXY")); v != "" {
+		if v == "direct" || v == "none" {
+			return []*url.URL{nil}
+		}
+		if u := parseProxySetting(v); u != nil {
+			return []*url.URL{u}
+		}
+	}
+	var out []*url.URL
+	seen := map[string]bool{}
+	add := func(u *url.URL) {
+		k := proxyKey(u)
+		if !seen[k] {
+			seen[k] = true
+			out = append(out, u)
+		}
+	}
+	if u := windowsStoredProxyURL(); u != nil {
+		add(u)
+	}
+	if u := envUpdateProxyURL(); u != nil {
+		add(u)
+	}
+	add(nil)
+	return out
 }
 
 // ---------------------------------------------------------------------------
@@ -421,18 +534,28 @@ func fetchFromManifest(client *http.Client) (updateCandidate, error) {
 }
 
 func (a *App) fetchLatestUpdate() (updateCandidate, error) {
-	client := newUpdateHTTPClient(25 * time.Second)
-	c, err := fetchFromGitHubAPI(client)
-	if err == nil {
-		return c, nil
+	clients := updateFetchClients()
+	var lastErr error
+	for i, c := range clients {
+		cand, err := fetchFromGitHubAPI(c)
+		if err == nil {
+			return cand, nil
+		}
+		logf("update-api-attempt-failed idx=%d err=%s", i, compileErrString(err))
+		lastErr = err
 	}
-	apiErr := err
-	logf("update-api-failed err=%s; trying manifest fallback", compileErrString(apiErr))
-	if c2, err2 := fetchFromManifest(client); err2 == nil {
-		return c2, nil
-	} else {
-		return updateCandidate{}, fmt.Errorf("GitHub API：%s；备用清单：%s", compileErrString(apiErr), compileErrString(err2))
+	for i, c := range clients {
+		cand, err := fetchFromManifest(c)
+		if err == nil {
+			return cand, nil
+		}
+		logf("update-manifest-attempt-failed idx=%d err=%s", i, compileErrString(err))
+		lastErr = err
 	}
+	if lastErr == nil {
+		lastErr = errors.New("无可用更新源")
+	}
+	return updateCandidate{}, lastErr
 }
 
 // ---------------------------------------------------------------------------
@@ -604,9 +727,29 @@ func (a *App) downloadUpdate(cand updateCandidate) (string, error) {
 	}
 	final := filepath.Join(dir, "UURemoteGuard-"+safeFileVersion(cand.Version)+".exe")
 	part := final + ".part"
-	_ = os.Remove(part)
+	var lastErr error
+	for _, pu := range downloadProxyChoices() {
+		path, err := a.downloadUpdateVia(cand, final, part, pu)
+		if err == nil {
+			return path, nil
+		}
+		lastErr = err
+		_ = os.Remove(part)
+		logf("update-download-attempt-failed route=%s err=%s", proxyLabel(pu), compileErrString(err))
+	}
+	if lastErr == nil {
+		lastErr = errors.New("下载失败")
+	}
+	return "", lastErr
+}
 
-	client := newUpdateHTTPClient(15 * time.Minute)
+func (a *App) downloadUpdateVia(cand updateCandidate, final, part string, proxyURL *url.URL) (string, error) {
+	_ = os.Remove(part)
+	var proxyFn func(*http.Request) (*url.URL, error)
+	if proxyURL != nil {
+		proxyFn = http.ProxyURL(proxyURL)
+	}
+	client := newUpdateHTTPClientProxy(12*time.Minute, proxyFn)
 	req, err := http.NewRequest(http.MethodGet, cand.AssetURL, nil)
 	if err != nil {
 		return "", fmt.Errorf("下载地址无效：%v", err)

@@ -1,6 +1,6 @@
 # 被控守卫 · Windows 原生版（UURemoteGuard for Windows）
 
-给 **网易 UU远程** 补一个「被控强提醒」的原生 Windows 桌面软件（当前版本 **v1.2.1**）：
+给 **网易 UU远程** 补一个「被控强提醒」的原生 Windows 桌面软件（当前版本 **v1.3.0**）：
 当本机正在被他人通过 UU远程 控制时，立即按你选择的方式提醒——全屏红屏、屏幕四周警示边框、
 或屏幕角落闪烁红点（可选角落与大小），并可选警报音；全程纯本地运行。
 
@@ -10,6 +10,7 @@
   两代进程名（容忍大小写、分隔符、版本后缀变体），不依赖安装路径、配置目录或版本号。
 
 ![Windows 全屏提醒](../docs/windows-alert.png)
+![Windows 常规页「软件更新」](../docs/windows-update.png)
 
 ---
 
@@ -33,12 +34,13 @@
 - **自适应分辨率与缩放**：所有布局/字号按显示器 DPI 与分辨率实时计算（矢量重绘），1080p/4K、100%–200% 缩放下清晰不模糊、不变形
 - **声音**：开关 + 独立音量 0–100%（waveOut 合成警报音 + 软件增益，不改系统音量）+ 试听
 - **开机自启 / 后台无感驻留**：写 `HKCU\...\Run`（`"<exe>" --autostart`，登录后静默驻留托盘）；关闭主窗口可选「最小化托盘继续守护 / 直接退出」
+- **自动更新（GitHub Releases）**：启动约 6 秒后自动检查一次，此后每 6 小时一次；`常规 → 软件更新` 可关闭自动检查或手动检查，托盘右键「检查软件更新…」。检查 `api.github.com/.../releases/latest`（失败回退 `main/update.json`），发现新版本自动下载便携版 `UURemoteGuard.exe` 到 `%LOCALAPPDATA%\UURemoteGuard\updates\`，依次校验大小、SHA-256（GitHub digest）、PE 头与内嵌 `ProductVersion` 资源；校验通过后仅在空闲（本机未被控、未控制他人、无提醒显示）时原地替换并重启，远控/提醒期间延后到结束后执行；失败自动回滚并在状态行/日志报错。代理路由依次尝试系统保存的 ProxyServer（即使「使用代理服务器」未开启）、`HTTPS_PROXY`/`HTTP_PROXY`、直连；可用 `UUG_UPDATE_PROXY` 强制指定或 `UUG_UPDATE_NO_PROXY=1` 强制直连
 - **历史记录**：自动记录「本机被控」「控制他人」会话（时间/时长/信号/结束方式），可滚动、导出 CSV、二次确认清空
 - **托盘**：自绘盾牌图标（空闲绿 / 被控红闪 / 控他蓝）；右键菜单（状态、打开主界面、立即断开远控、停止当前提醒、测试全屏/边缘/角落、暂停守护、开机自启、退出）
 - **全局热键** `Ctrl+Alt+G`：收起当前提醒 / 已收起时重新弹出
 - **立即断开远控**：结束 `GameViewerServer.exe` / `UURemoteServer.exe`，权限不足自动走 UAC 提权（`--kill-server`）
 - **单实例**：重复启动唤起主界面（`--demo`/`--demo-edge`/`--demo-corner` 转发给已有实例）
-- **隐私**：仅读 OS 公开的进程/套接字/CPU 元数据；不联网、不读屏幕内容、不读 UU 日志
+- **隐私**：仅读 OS 公开的进程/套接字/CPU 元数据；守护与提醒不联网、不读屏幕内容、不读 UU 日志；仅自动更新检查/下载时访问 GitHub Releases（不上传任何本机数据，可在常规页关闭自动检查）
 - **设置页滚动**：`提醒` 页内容较多，支持鼠标滚轮滚动（层渲染 + 裁剪 + 细滚动条）
 
 ---
@@ -49,9 +51,9 @@
 
 | 产物 | 说明 |
 |---|---|
-| `被控守卫-Setup-1.2.1.exe` | 安装包：中文向导（安装位置 / 桌面快捷方式 / 开机自启 / 立即启动）；当前用户安装免 UAC；注册「应用」卸载项并生成 `uninstall.exe`；支持 `--silent [--dir=路径] [--no-desktop] [--no-autostart]` |
-| `被控守卫-绿色版-1.2.1.zip` | 绿色版压缩包：`被控守卫.exe` + `信号探针.exe` + `运行信号探针.bat` + `使用说明.txt` |
-| `被控守卫.exe` | 单文件绿色版（约 2.8 MB）：拷走即用，设置/历史存 `%LOCALAPPDATA%\UURemoteGuard\` |
+| `被控守卫-Setup-1.3.0.exe`（约 12.9 MB） | 安装包：中文向导（安装位置 / 桌面快捷方式 / 开机自启 / 立即启动）；当前用户安装免 UAC；注册「应用」卸载项并生成 `uninstall.exe`；支持 `--silent [--dir=路径] [--no-desktop] [--no-autostart]` |
+| `被控守卫-绿色版-1.3.0.zip`（约 5.5 MB） | 绿色版压缩包：`被控守卫.exe` + `信号探针.exe` + `运行信号探针.bat` + `使用说明.txt` |
+| `被控守卫.exe` | 单文件绿色版（约 6.4 MB，含自动更新网络模块）：拷走即用，设置/历史存 `%LOCALAPPDATA%\UURemoteGuard\` |
 | `信号探针.exe` | 控制台信号探针，用于采集真实被控数据来校准阈值 |
 | `使用说明.txt` | 完整使用说明（功能、检测原理、校准步骤、FAQ） |
 
@@ -71,6 +73,19 @@ cd windows
   否则回退到 `PATH` 中的 `go` 与 `goversioninfo`（`go install github.com/josephspurrier/goversioninfo/cmd/goversioninfo@latest`）。
 - 产物输出到 `$UUG_DIST`（默认 `windows/dist/`）。
 - 图标由 `tools/icongen` 程序化生成，`rsrc.syso` / `payload/app.exe` 每次构建时重新生成，均无需提交。
+- 自动更新使用 Go 标准库 `net/http`（无第三方依赖），因此单文件 exe 从约 2.8 MB 增至约 6.4 MB。
+
+### 发布新版本（维护者清单）
+
+1. 同时更新版本号：`internal/version/version.go`、`packaging/versioninfo.json`、`packaging/versioninfo-setup.json`、`build.sh` 的 `VER`；
+2. `./build.sh` 构建；
+3. 在 GitHub 创建正式 Release（tag `vX.Y.Z`），上传并固定使用以下 ASCII 资源名：
+   - `UURemoteGuard.exe`（自动更新只选择这个便携版 exe 资源）
+   - `UURemoteGuard-Setup-X.Y.Z.exe`
+   - `UURemoteGuard-portable-X.Y.Z.zip`
+   - `SHA256SUMS.txt`
+4. 把新版本号、`exe_size`、`exe_sha256` 与资源下载链接写入仓库根 `update.json`（GitHub API 不可达时的回退清单）；
+5. 不要将 draft / prerelease 作为最新发布（客户端会跳过预发布版）。
 
 开发自测参数：
 
@@ -79,7 +94,12 @@ cd windows
 被控守卫.exe --demo --run-seconds=8 --shot=out.png --shot-delay-ms=1500
 被控守卫.exe --demo-edge / --demo-corner
 被控守卫.exe --test-controlled [--corner-mask=1..15]   # 模拟被控状态，验证 HUD / 红点 / 时长
+被控守卫.exe --render-ui=out.png --page=3 --upd-status=idle|downloading|ready|error|uptodate [--upd-ver=1.4.0] [--upd-pct=42]
 被控守卫.exe --trace                                    # 每秒采样写入 guard.log
+
+更新调试环境变量：UUG_UPDATE_NO_APPLY=1（只下载不替换）、UUG_UPDATE_START_DELAY_MS=6000、
+UUG_UPDATE_API=<url> / UUG_UPDATE_MANIFEST=<url>、UUG_UPDATE_NO_PROXY=1、
+UUG_UPDATE_PROXY=http://host:port
 ```
 
 ---
@@ -135,11 +155,12 @@ cd windows
 
 ## 五、实机验证记录
 
-- ✅ v1.2.1 修复：
-  - 「提醒」滚动页不再覆盖左侧导航（只 Blit 内容列，6 个导航项保持可见可点）
-  - 滚动页绘制与命中统一单次滚动偏移：滚到底后点击「提醒时接管鼠标键盘焦点」→ 仅 `take_focus` 切换（不再误触上方红点开关）；红点开关点击同样正确
-  - 同一次被控关闭提醒后不再自动弹窗（携带旧 `re_alert_interval_sec=10` 跑 15 秒仅出现 1 次 `alert-shown`）
-- ✅ 编译：主程序 / 探针 / 安装包（v1.2.1）构建通过；exe 内嵌图标、manifest（PerMonitorV2）与 1.2.1 版本信息资源
+- ✅ v1.3.0 自动更新端到端（真实 GitHub Release `v1.3.0`，资产带 SHA-256 digest）：
+  - 构建 `Version=1.2.0` 的旧版测试 exe 在隔离目录运行：`update-check-start` → `update-available latest=1.3.0 asset=UURemoteGuard.exe digest=true source=api` → 下载（经已保存 ProxyServer 约 4.6 秒下完 6.4 MB；环境代理被阻断时路由自动切换）→ `update-downloaded` → `update-ready` → `update-applying` → `update-applied from=1.2.0 to=1.3.0` → 旧进程退出、新进程 `app-start version=1.3.0`（相同参数继续运行）→ 再次检查 `update-check-result uptodate`；`.old` 自动清理、updates 目录清空
+  - 常规页「软件更新」卡片：idle / downloading 41% / ready（立即更新）/ error / uptodate 状态渲染检查通过；下载完成托盘气泡与 700ms 后应用（空闲时）
+  - v1.3.0 静默安装 / 静默卸载复测通过；绿色版 zip 校验通过
+- ✅ 编译：主程序 / 探针 / 安装包（v1.3.0）构建通过；exe 内嵌图标、manifest（PerMonitorV2）与 1.3.0 版本信息资源（单文件 exe 约 6.4 MB）
+- ✅ v1.2.1 修复：「提醒」滚动页不再覆盖左侧导航（只 Blit 内容列）；滚动页绘制与命中统一单次滚动偏移（滚到底点击「提醒时接管鼠标键盘焦点」仅切换 `take_focus`）；关闭提醒后同一次被控不再自动弹窗（旧间隔 10s 跑 15s 仅 1 次 `alert-shown`）
 - ✅ 真实桌面（3840×1600 @150%）：
   - 全屏 / 边缘提醒与主界面 6 页、安装向导
   - 角落红点：四角、仅左上+左下、仅右上+右下、仅左上+右下等位掩码（`--corner-mask`）抓屏验证，日志 `wins=2 mask=...`
@@ -150,7 +171,7 @@ cd windows
   - 全屏 demo + 警报音 2 秒 → 到点仅停声，画面继续
 - ✅ 不接管焦点的边缘提醒（`take_focus=false`）：分层窗口显式 `ShowWindow(SW_SHOWNOACTIVATE)` 后可见
 - ✅ 6 秒基线学习（`udp=1 [62355] estab=1 threads=100`）、探针输出、声音 waveOut、模拟点击改设置
-- ✅ v1.2.1 静默安装 / 静默卸载复测通过（文件、`uninstall.exe`、卸载后清理干净）；测试残留数据已清理
+- ✅ v1.2.1 静默安装 / 静默卸载复测通过；测试残留数据已清理
 - 🔧 加固：进程名匹配改为「精确名 + 变体规则」；窗口启发式仅对 helper 进程的小窗口生效，避免不同版本 GUI 小窗口误报
 - ⏳ 待实测：真实被控会话触发阈值（见上「校准」）；「控制他人」阈值；`立即断开远控` 的 UAC 提权路径
 
@@ -163,6 +184,7 @@ cd windows
 - 未做代码签名：首次运行可能触发 SmartScreen「更多信息 → 仍要运行」
 - 「控制他人」检测为启发式，未经真实控他会话校准
 - `legacy-ps1/` 为早期 PowerShell 5.1 原型（已被本 Go 原生版取代，仅作历史存档）
+- 自动更新依赖 GitHub Releases 可达性（API/download 域名被网络环境阻断时，请开启系统代理、设置 `HTTPS_PROXY` 或 `UUG_UPDATE_PROXY`）；未做 Authenticode 代码签名，安全校验依赖 HTTPS + SHA-256 + PE 版本号
 
 ## 七、目录结构
 
@@ -170,7 +192,8 @@ cd windows
 windows/
 ├── *.go                    ← 主程序源码（入口 app.go / main.go；监控 monitor.go / probe.go）
 ├── internal/art            ← 程序化图标绘制
-├── internal/version        ← 版本常量
+├── internal/version        ← 版本常量（var Version，可用 -ldflags -X 覆盖用于测试）
+├── update.go               ← GitHub Releases 自动更新（API/manifest、校验、原地替换重启）
 ├── packaging/              ← manifest、versioninfo、使用说明.txt
 ├── tools/icongen           ← 多尺寸 .ico 生成器
 ├── build.sh                ← 一键构建（图标→资源→主程序→探针→安装包→zip）

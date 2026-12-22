@@ -21,7 +21,7 @@
   · 自动更新：启动后自动检查 GitHub Releases；发现新版本自动下载并校验 SHA-256 与版本号，
     空闲时自动重启完成更新（可在「常规」页关闭或手动检查）
   · 纯本地守护：监控/提醒不联网、不读屏幕内容、不上传任何数据；仅自动更新时访问 GitHub
-  · 原生 Win32 程序：单文件约 3 MB，无 .NET / 无运行时依赖，空闲几乎不占 CPU
+  · 原生 Win32 程序：单文件约 6.4 MB，无 .NET / 无运行时依赖，空闲几乎不占 CPU
 
 你主动控制别人时不会弹出被控提醒。
 
@@ -176,7 +176,8 @@ CPU 占用升高、线程数增加，必要时还会出现"被控状态"窗口�
   UUG_UPDATE_NO_APPLY=1      只检查并下载/校验，不自动替换重启（用于预览更新界面）
   UUG_UPDATE_START_DELAY_MS=6000   启动后首次自动检查的延迟（毫秒）
   UUG_UPDATE_API=<url> / UUG_UPDATE_MANIFEST=<url>   覆盖更新检查地址（本地测试）
-  UUG_UPDATE_NO_PROXY=1      不使用 Windows 系统代理检查更新
+  UUG_UPDATE_NO_PROXY=1      不使用任何代理（强制直连）检查/下载更新
+  UUG_UPDATE_PROXY=<url>     强制通过指定代理下载（如 http://192.168.31.152:7890）
 
 
 七、自动更新
@@ -206,8 +207,12 @@ CPU 占用升高、线程数增加，必要时还会出现"被控状态"窗口�
   · 状态行显示：尚未检查 / 正在检查 / 下载进度 / 已就绪（此时按钮变为「立即更新」）/
     已是最新版本 / 失败原因（按钮变为「重试」）。
   · 下载完成后托盘气泡会提示；未操作时若处于空闲状态会自动在约 1 秒后重启更新。
-  · 网络：默认直连 GitHub；若系统设置里启用了 Windows 系统代理（如 Clash / Mihomo），
-    会自动使用系统代理，也支持 HTTPS_PROXY / HTTP_PROXY 环境变量。
+  · 网络与代理：检查更新时优先使用已启用的 Windows 系统代理或 HTTPS_PROXY/HTTP_PROXY
+    环境变量，否则直连 GitHub，并会在 GitHub API 不可达时回退读取 update.json 清单。
+    下载更新文件时依次尝试：系统里保存的代理地址（即使「使用代理服务器」开关未开启，
+    也会尝试，如本机 Clash/Mihomo 的 ProxyServer）、HTTPS_PROXY、直连；某一路由失败
+    自动切换下一条，最终一律以 SHA-256 与版本号校验为准。也可用环境变量
+    UUG_UPDATE_PROXY=http://host:port 指定更新代理，或 UUG_UPDATE_NO_PROXY=1 强制直连。
   · 守护与检测本身仍不联网；只有检查/下载更新（自动或手动）会访问 GitHub。
 
 

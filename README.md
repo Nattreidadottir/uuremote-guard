@@ -6,11 +6,12 @@ UU远程 本身在被控时只有一个很容易忽略的「本机被控中」�
 **被控守卫** 常驻后台，一旦检测到本机正在被别人远程控制，立刻在你的屏幕上弹出醒目提醒，并可选警报音，
 托盘 / 菜单栏同步红色闪烁；提醒关闭后本次被控期间不再自动弹窗，顶部保留红色胶囊 + 角落红点（可点击胶囊或按热键手动重开），下一次新的被控再提醒。
 
-> 纯本地、不联网、不读屏幕内容；Windows 为单文件原生 exe（约 2.8 MB，无 .NET / 运行时依赖），
+> 纯本地守护、不读屏幕内容；Windows 版仅自动更新检查/下载时访问 GitHub Releases（可在设置关闭）；Windows 为单文件原生 exe（约 6.4 MB，无 .NET / 运行时依赖），
 > macOS 为原生菜单栏 App（实测常驻 0.07% 单核 CPU / 13 MB）。
 
 ![Windows 全屏提醒效果](docs/windows-alert.png)
 ![Windows 提醒设置](docs/windows-settings.png)
+![Windows 自动更新（常规页）](docs/windows-update.png)
 
 ---
 
@@ -19,7 +20,7 @@ UU远程 本身在被控时只有一个很容易忽略的「本机被控中」�
 | 平台 | 形态 | 技术栈 | 状态 |
 |---|---|---|---|
 | **macOS** 11+ | 原生菜单栏 App（`被控守卫.app`，无 Dock 图标） | Swift + AppKit + CoreGraphics + IOKit + libproc | ✅ 已构建、实机验证（含一次真实被控 2~3 秒触发） |
-| **Windows** 10/11 x64 | 原生桌面软件（安装包 / 绿色版 zip / 单文件 exe），**v1.2.1** | Go 1.23 + Win32 + GDI+（无第三方运行时） | ✅ 已构建、实机验证；真实被控阈值待校准 |
+| **Windows** 10/11 x64 | 原生桌面软件（安装包 / 绿色版 zip / 单文件 exe），**v1.3.0** | Go 1.23 + Win32 + GDI+（无第三方运行时） | ✅ 已构建、实机验证并发布 GitHub Release；真实被控阈值待校准 |
 
 两套实现**检测思路一致**：盯住 UU远程 被控端负责抓屏/编码/推流的 helper 进程
 （macOS `UURemoteServer`；Windows 旧版 `UURemoteServer.exe` / 新版 `GameViewerServer.exe`）。
@@ -28,7 +29,7 @@ UU远程 本身在被控时只有一个很容易忽略的「本机被控中」�
 
 ---
 
-## 🪟 Windows 版（原生 v1.2.1）
+## 🪟 Windows 版（原生 v1.3.0）
 
 完整说明见 [`windows/README.md`](windows/README.md) 与 [`windows/packaging/使用说明.txt`](windows/packaging/使用说明.txt)。
 
@@ -47,11 +48,12 @@ UU远程 本身在被控时只有一个很容易忽略的「本机被控中」�
 - 🖥 **自适应分辨率与缩放**：PerMonitorV2，布局/字号按显示器 DPI 与分辨率实时矢量重绘，1080p/4K、100%–200% 清晰不变形
 - 🔊 **警报音**：开关 + 独立音量 0–100%（waveOut 合成 + 软件增益，不改系统音量）+ 试听 + 定时静音
 - 🚀 **开机自启 / 后台无感驻留**：当前用户启动项 `HKCU\...\Run`（免管理员）；关闭主窗口可选最小化托盘继续守护
+- 🔄 **自动更新（GitHub Releases）**：默认启动约 6 秒后及每 6 小时检查最新正式版（`api.github.com` 的 latest Release，失败回退仓库根 `update.json` 清单）；发现新版本自动下载便携版 `UURemoteGuard.exe`，校验大小 / SHA-256（GitHub 提供 digest 时强制校验）/ PE `ProductVersion` 资源；仅在空闲（未被控、未控制他人、无提醒显示）时原地替换并重启，远控或提醒中会等待结束后执行；失败自动回滚并显示原因；支持 Windows 系统代理 / 系统保存的 ProxyServer / `HTTPS_PROXY` 环境变量多路由自动回退；`常规 → 软件更新` 可关闭自动检查或手动检查（就绪时按钮变「立即更新」）；托盘右键「检查软件更新…」；新进程启动后自动清理 `.old` 备份
 - 🧾 **历史记录**：自动记录「本机被控」「控制他人」会话，滚轮浏览、导出 CSV、二次确认清空
 - 🛑 **立即断开远控**：结束 helper 进程；权限不足时自动走 UAC 提权
 - 🧭 **托盘 + 热键**：空闲绿盾 / 被控红闪 / 控他蓝盾；`Ctrl+Alt+G` 收起或重新弹出提醒
 - 📦 **交付形态**：图形安装包（`--silent` 静默安装、写入「应用」卸载项）、绿色版 zip、单文件绿色版
-- 🔒 **隐私**：仅读 OS 公开的进程 / 套接字 / CPU 元数据；不联网、不读屏幕、不读 UU 日志
+- 🔒 **隐私**：仅读 OS 公开的进程 / 套接字 / CPU 元数据；守护与提醒不联网、不读屏幕、不读 UU 日志；仅自动更新检查/下载时访问 GitHub Releases（不上传本机数据，可在常规页关闭自动检查）
 
 ### 构建
 
@@ -91,12 +93,13 @@ cd windows
 
 ### 已完成的实机验证
 
-- v1.2.1 修复：提醒滚动页遮挡侧栏（改为只 Blit 内容列）；滚动后绘制/命中偏移不一致导致点到上方开关（统一单次滚动偏移，滚到底点击「接管鼠标键盘焦点」只切换 `take_focus`）；关闭提醒后同一次被控不再自动弹窗（15 秒观测仅 1 次 `alert-shown`）
-- 编译与打包：主程序 / 探针 / 安装包 v1.2.1（内嵌图标、PerMonitorV2 manifest、1.2.1 版本信息）
-- 真实桌面 3840×1600 @150%：全屏/边缘提醒、主界面 6 页、安装向导、角落红点位掩码（四角 / 左上+左下 / 右上+右下 / 左上+右下）
-- 模拟点击写入 `corner_mask`（15 → 14 → 15 → 7）；v1.2.1 静默安装 / 静默卸载复测通过；测试残留已清理
-- 模拟被控（`--test-controlled`）：时长自动收起后 HUD 胶囊 + 红点保留；关闭后本次被控不再自动弹窗
-- 已知限制：独占全屏 DirectX 游戏可能盖住全屏提醒（请用边缘/角落样式）；「立即断开远控」需 UAC；未签名可能触发 SmartScreen
+- **自动更新端到端（v1.3.0，真实 GitHub Release `v1.3.0`，资产带 SHA-256 digest）**：`Version=1.2.0` 旧版测试 exe 放入隔离目录（独立 `LOCALAPPDATA`）→ 启动 1.2 秒后检查 API 发现 v1.3.0 → 下载 `UURemoteGuard.exe`（`source=api`、`digest=true`；经已保存 ProxyServer 约 4.6 秒完成 6.4 MB，环境代理被阻断时自动切换路由）→ 校验大小 / SHA-256 / PE `ProductVersion` → 日志 `update-applying` → 旧 exe 改名 `.old`、写入新 exe、释放单实例互斥 → 以相同参数启动新版本 → `update-applied from=1.2.0 to=1.3.0`、`app-start version=1.3.0`、随后 `update-check-result uptodate`；`.old` 被新进程自动清理，updates 目录清空
+- 更新界面：常规页「软件更新」卡片 idle / 下载 41% / ready（立即更新）/ error / uptodate 离屏渲染检查通过
+- 编译与打包：主程序 / 探针 / 安装包 v1.3.0（内嵌图标、PerMonitorV2 manifest、1.3.0 版本信息；单文件 exe 约 6.4 MB）；1.3.0 静默安装 / 静默卸载复测通过，绿色版 zip 内容校验通过
+- 真实桌面 3840×1600 @150%：全屏/边缘提醒、主界面 6 页、安装向导、角落红点位掩码；模拟点击写入 `corner_mask`（15 → 14 → 15 → 7）
+- v1.2.1 修复：提醒滚动页遮挡侧栏（只 Blit 内容列）；滚动后绘制/命中统一单次偏移（滚到底点击「接管鼠标键盘焦点」只切换 `take_focus`、红点开关正常）；同一次被控关闭提醒后不再自动弹窗（带旧间隔 10s 配置跑 15s 仅 1 次 `alert-shown`）
+- 模拟被控（`--test-controlled`）：时长自动收起后 HUD 胶囊 + 红点保留；关闭后本次被控不再自动弹窗；测试残留已清理
+- 已知限制：独占全屏 DirectX 游戏可能盖住全屏提醒（请用边缘/角落样式）；「立即断开远控」需 UAC；未签名可能触发 SmartScreen；自动更新需要能访问 GitHub（本机网络受限时需开启系统代理或设置 `HTTPS_PROXY` / `UUG_UPDATE_PROXY`）
 
 ---
 
@@ -161,14 +164,16 @@ BIN="/Users/$USER/Applications/被控守卫.app/Contents/MacOS/UURemoteGuard"
 ├── docs/
 │   ├── mac-overlay.jpg          # macOS 全屏提醒效果
 │   ├── windows-alert.png        # Windows 全屏提醒渲染效果
-│   └── windows-settings.png     # Windows 提醒设置页
+│   ├── windows-settings.png     # Windows 提醒设置页
+│   └── windows-update.png       # Windows 常规页「软件更新」界面
+├── update.json                  # 自动更新回退清单（GitHub API 不可达时使用）
 ├── macos/                       # macOS 原生版（Swift）
 │   ├── Sources/main.swift       # 监控/状态机/菜单栏/全屏警告/HUD
 │   ├── Sources/icon.swift       # 代码生成 App 图标 iconset
 │   ├── build.sh
 │   └── README.md
 └── windows/                     # Windows 原生版（Go + Win32 + GDI+）
-    ├── *.go                     # 主程序、提醒覆盖层、设置界面、监控、安装器、卸载器等
+    ├── *.go                     # 主程序、提醒覆盖层、设置界面、监控、自动更新、安装器、卸载器等
     ├── internal/art             # 程序化图标绘制
     ├── internal/version         # 版本常量
     ├── tools/icongen            # 多尺寸 .ico 生成器
@@ -196,8 +201,9 @@ BIN="/Users/$USER/Applications/被控守卫.app/Contents/MacOS/UURemoteGuard"
 
 ## 🗺 路线图 / 待办
 
+- [x] Windows：在 GitHub Releases 发布预编译安装包 / 绿色版（v1.3.0，含 `SHA256SUMS.txt` 与回退清单 `update.json`）
+- [x] Windows：GitHub Releases 自动更新（校验 SHA-256 / PE 版本、空闲时原地替换重启、代理回退）
 - [ ] Windows：真实被控会话用 `信号探针.exe --probe` 校准阈值；确认真实「控制他人」与 UAC 断开路径
-- [ ] Windows：在 GitHub Releases 发布预编译安装包 / 绿色版
 - [ ] macOS：开机自启在全新机器上的首次验证
 - [ ] 可选：统一配置文件 / 中英双语界面
 
