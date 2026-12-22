@@ -18,7 +18,7 @@ mkdir -p "$BUILD"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 swiftc -O -swift-version 5 \
-    -framework Cocoa -framework AVFoundation -framework UserNotifications -framework CoreGraphics -framework QuartzCore -framework IOKit \
+    -framework Cocoa -framework AVFoundation -framework UserNotifications -framework CoreGraphics -framework QuartzCore -framework IOKit -framework Carbon \
     "$ROOT/Sources/main.swift" -o "$APP/Contents/MacOS/$EXE"
 
 echo "== 2/7 生成图标 =="
@@ -38,8 +38,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
     <key>CFBundleDisplayName</key><string>被控守卫</string>
     <key>CFBundleExecutable</key><string>UURemoteGuard</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>1.0.0</string>
-    <key>CFBundleVersion</key><string>1</string>
+    <key>CFBundleShortVersionString</key><string>1.4.0</string>
+    <key>CFBundleVersion</key><string>140</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>LSMinimumSystemVersion</key><string>11.0</string>
     <key>LSUIElement</key><true/>

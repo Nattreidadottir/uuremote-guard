@@ -1,68 +1,148 @@
-# 被控守卫 (UURemoteGuard)
+# 被控守卫 · macOS 版（UURemoteGuard for macOS v1.4.0）
 
-给网易 UU远程（macOS 4.48.4）补一个"被控强提醒"的轻量后台应用。
-UU远程本身只有一个小小的"本机被控中"界面，没有声音/全屏提醒；本工具通过监测被控端流媒体进程状态，在被控瞬间弹出全屏红色警告 + 警报音 + 语音播报 + 系统通知 + 菜单栏红字。
+给 **网易 UU远程 / GameViewer** 补一个「被控强提醒」的原生 macOS 菜单栏应用（`LSUIElement`，无 Dock 图标）。
+当本机正在被外部设备远程控制时，立即按你选择的提醒样式提醒：**全屏红屏 / 屏幕边缘警示框（中间透明）/ 屏幕角落闪烁红点**，并可选屏幕角落常驻红点；
+**纯视觉、完全静音、不联网、不读屏幕内容、不修改系统音量**；常驻约 **0.07% 单核 CPU / 13 MB 内存 / 零子进程**。
 
-## 安装位置
+> v1.4.0 对齐 Windows 原生版（v1.3.0）的核心能力：现场学习空闲基线、`GameViewerServer` 新进程名兼容、三种提醒样式 + 独立时长、
+> 关闭后同次被控不再自动弹窗、全局热键 `⌃⌥G`、暂停守护、历史记录（JSONL / CSV 导出）、`--test-controlled` 开发自测。
 
-- 应用：`~/Applications/被控守卫.app`（菜单栏盾牌图标，无 Dock 图标）
-- 登录自启动：`~/Library/LaunchAgents/com.local.uuremoteguard.plist`
-- 日志：`~/Library/Logs/UURemoteGuard/guard.log`
-- 源码：仓库内 `macos/` 目录（`./build.sh` 一键重编译安装）
+---
 
-## 检测原理（纯本地、不联网、不读屏幕内容）
+## 一、功能清单
 
-每秒采样 UU远程被控端进程 `Helpers/UURemoteServer`（负责屏幕采集/编码/推流）：
+- **三种提醒样式**
+  - `全屏提醒`：所有显示器红屏 + 径向呼吸光晕 + 滚动黄黑警示条 + 呼吸边框 + 计时 + 信号说明 + 双按钮
+  - `屏幕边缘提醒`：屏幕四周黄黑警示边框 + 向内渐隐红光，**中间完全透明不遮挡画面、鼠标点击穿透**；提醒栏宽度 24–220 pt 可选（默认 56）
+  - `屏幕角落提醒`：仅在屏幕角落显示闪烁小红点（鼠标穿透、不抢焦点）
+- **屏幕角落常驻红点**：被控时在所选角落闪烁；全屏/边缘提醒被收起或到点自动收起后仍保留，直到被控结束（顶部同时保留 HUD 胶囊）
+  - 红点大小 8–64 pt 可选；显示角落可多选（左上/右上/左下/右下，至少保留一个角）；`角落提醒`样式下自动只留红点
+- **各自独立的提醒时长**：全屏提醒时长 / 边缘提醒时长可分别设置（0=直到手动关闭；5/10/15/30/60/120/300 秒），到点自动收起并保留 HUD + 角落红点
+- **关闭后本次被控不再自动弹窗**：同一次被控期间只要关闭提醒（「我知道了」/ Esc / Alt+F4 / `⌃⌥G` / 到时自动收起），不再自动弹出提醒窗口；顶部胶囊与角落红点保留，可点击胶囊或按 `⌃⌥G` 手动重新打开；远控断开后下一次新被控才重新提醒
+- **是否接管鼠标键盘焦点**：开启 → 激活窗口、按钮可点、Esc 收起；关闭 → 不抢焦点、鼠标穿透（只能 `⌃⌥G` 或自动收起）；角落红点始终不抢焦点
+- **全局热键 `⌃⌥G`**：收起当前提醒 / 已收起时重新弹出
+- **暂停守护**：临时暂停判定与提醒（托盘变灰「已暂停」），再点恢复
+- **立即断开远控**：`kill -9` 被控端 helper（`UURemoteServer` / `GameViewerServer`，UU 守护进程随后自动重启它）
+- **历史记录**：自动记录每次「本机被控」会话（开始/结束/时长/峰值评分/峰值 CPU/检测信号/结束方式 `remote_end` / `manual_disconnect`）到 `history.jsonl`，菜单可导出 CSV（带 BOM，Excel 直接打开）或清空
+- **菜单栏**：盾牌图标（空闲）/ 闪烁红色「⚠ 被控中」/ 橙色「演示中」/ 灰色「已暂停」；点开显示实时信号（CPU / UDP 新端口 / TCP 超出 / 线程 / 评分）
+- **通知**：系统横幅通知（无声音；UN 被拒时用 `osascript` 兜底）
+- **纯本地**：不联网、不读屏幕内容、不读 UU 加密日志、不改系统音量/静音；磁盘写入仅每 2 分钟一行心跳 + 历史记录
 
-| 信号 | 含义 | 权重 |
+---
+
+## 二、安装位置
+
+| 项目 | 路径 |
+|---|---|
+| 应用 | `~/Applications/被控守卫.app`（菜单栏盾牌图标，无 Dock 图标） |
+| 登录自启动 | `~/Library/LaunchAgents/com.local.uuremoteguard.plist`（菜单「登录时自动启动」开关） |
+| 运行日志 | `~/Library/Logs/UURemoteGuard/guard.log` |
+| 历史记录 | `~/Library/Application Support/UURemoteGuard/history.jsonl` / 导出 `history.csv` |
+| 配置 | `UserDefaults` domain `com.local.uuremoteguard`（菜单里改，或 `defaults write`） |
+| 源码 | 仓库 `macos/`（`./build.sh` 一键编译 → 生成图标/Info.plist → 安装 → 注册 LaunchAgent → 启动） |
+
+依赖：macOS 11+、Xcode Command Line Tools（`swiftc` / `iconutil` / `codesign`），无第三方依赖。链接框架：Cocoa、CoreGraphics、UserNotifications、IOKit、Carbon（热键）。
+
+---
+
+## 三、菜单说明
+
+点菜单栏盾牌图标（`菜单` 每次打开动态刷新）：
+
+| 菜单项 | 说明 |
+|---|---|
+| 状态 / 信号 | 守护中 / ⚠️ 本机正在被远程控制（已持续 00:00:00）/ 已暂停 / 演示中；基线学习中… 或 CPU / UDP新 / TCP超 / 线程 / 评分 |
+| 测试提醒（8 秒演示，静音） | 子菜单：全屏提醒 / 屏幕边缘提醒 / 屏幕角落红点（纯视觉、不发声、不改音量） |
+| 停止当前提醒（⌃⌥G） | 仅提醒/演示显示时出现 |
+| 立即断开远控 | 仅被控时出现；`kill -9` helper，全屏上状态变为「已发送断开指令，正在等待远控结束…」 |
+| 提醒样式 | 全屏 / 屏幕边缘 / 屏幕角落红点（单选，持久化） |
+| 屏幕边缘宽度 | 24 / 40 / 56 / 80 / 120 / 160 / 220 pt（更换后立即重建当前边缘提醒） |
+| 全屏提醒时长 / 边缘提醒时长 | 0（直到手动关闭）/ 5 / 10 / 15 / 30 / 60 / 120 / 300 秒（修改立即作用于当前提醒） |
+| 角落红点 | 被控时常驻角落红点 开关；红点大小 8/12/16/24/32/48/64 pt；显示角落 左上/右上/左下/右下（可多选） |
+| 提醒时接管鼠标键盘焦点 | 默认开；关闭=不抢焦点、点击穿透 |
+| 在所有显示器上提醒 | 默认开；关闭=仅主屏 |
+| 暂停守护 | 抑制新进入/解除判定与提醒，角落红点隐藏 |
+| 记录每 tick 信号日志（调试） | 等价 `--trace`，每个采样 tick 写一行完整信号 |
+| 登录时自动启动 / 打开运行日志 / 导出历史 CSV… / 清空历史记录 / 重新加载监控进程 | — |
+| 退出被控守卫（停止守护） | 手动退出（彻底停用请先取消登录自启） |
+
+---
+
+## 四、检测原理（与 Windows 版 `windows/monitor.go` 对齐）
+
+监测对象：UU远程 被控端 helper 进程（新版 `GameViewerServer` / 旧版 `UURemoteServer`；按进程名规则匹配，容忍大小写/分隔符/变体，排除 guard/probe/setup/uninstall，同时不依赖安装路径或版本号）。
+空闲时它只保持信令连接；本机被控时会新增 UDP 媒体流端口、新增已建立 TCP 连接、CPU 升高、线程数增加、或被控状态窗口出现。
+
+### 信号与权重（每秒 1 tick）
+
+| 信号 | macOS 采集方式（全部进程内 API） | 权重 |
 |---|---|---|
-| `pmset -g assertions` 中该进程持有休眠断言 | 推流保持不休眠 | 4 |
-| `lsof -i` 出现 UDP 套接字 | WebRTC 媒体流 | 3 |
-| `lsof -i` 网络连接数 ≥ 2（空闲基线为 1 条长连接） | 会话建立 | 2 |
-| `proc_pid_rusage` CPU 占用 | 正在编码 | 1~3 |
-| CGWindowList 出现 UU 浮层/小窗（层级>0 或小尺寸） | 被控 UI | 1.5 |
+| UDP 新端口 | `proc_pidinfo(PROC_PIDLISTFDS)` + `proc_pidfdinfo(PROC_PIDFDSOCKETINFO)`，读 `insi_lport@268`；端口不在学习到的空闲基线集合内 | **+3** |
+| 已建立 TCP 超出基线 | 同上 `tcpsi_state@344 == 4 (ESTABLISHED)` 计数 | 多 1 条 **+2** / ≥2 条 **+3** |
+| CPU 占用 | `proc_pid_rusage` 时间差分 | >2% +1 / >5% +2 / >15% +3 |
+| 线程数超出基线 | `proc_pidinfo(PROC_PIDTASKINFO)` 读 `pti_threadnum@84` | 多 ≥6 +1 / ≥12 +2 |
+| 被控状态窗口 | `CGWindowListCopyWindowInfo`：helper 小窗口、GUI 小窗/浮层、标题含「被控」 | +1.5 |
+| 休眠断言（macOS 独有辅助） | `IOPMCopyAssertionsByProcess` | +2（不会单独触发） |
 
-综合评分 ≥ 5 立即判定被控（或连续 2 秒 ≥ 4）；评分 ≤ 1.5 持续 4 秒判定会话结束。
+- **启动后 6 秒现场学习本机空闲基线**（取最安静的 tick：最少已建立 TCP → 最少 UDP → 最少线程），记录 UDP 端口集合 / 已建立 TCP 数 / 线程数；空闲时自动缓慢收紧基线
+- UDP 端口漂移（无新 TCP 且 CPU < 2% 持续 8 个 tick）自动采纳为新基线，避免偶发端口变化造成噪声
+- **判定**：单次评分 ≥ 5 立即被控；或连续 2 秒 ≥ 4。**解除**：连续 4 秒 ≤ 1.5（防抖）
+- 只采样被控端 helper 进程；主程序（`UURemote` / `GameViewer`）仅在窗口启发式中作为「本机被控中」浮层来源参考，你主动控制别人时 helper 空闲 → 不误报
+- 若 helper 进程重启（更换 PID），CPU 差分自动重置；基线保留
 
-真实一次被控会话的实测日志（2026-12-21 23:21）：
-`inet 1→3→2、udp 0→1`，进入被控判定到弹窗约 2~3 秒。
+**真实被控实测**（2026-12-21 23:21，旧算法）：连上后约 2~3 秒触发全屏提醒（`inet 1→3→2`、`udp 0→1`）。
+新算法（v1.4.0）基线学习实测：`udp=1 ports=[7136] estab=1 threads=22`（本机空闲曾有 1 个 UDP 端口，旧版「UDP>0 即 +3」会误报，现已按端口集合排除）。
 
-## 提醒行为
+---
 
-- 所有屏幕全屏红色警告（屏蔽级窗口层级，覆盖菜单栏/全屏应用），黄黑警示条滚动、红色边框呼吸闪烁
-- 全屏红色警告 + 系统通知（UN 通知不可用时自动回退到 osascript 通知）——**已按用户要求完全关闭声音警报与语音播报，并移除一切音量修改逻辑；被控时纯视觉提醒，不发出任何声音、不改系统音量**
-- 菜单栏图标变成闪烁的红色"⚠ 被控中"；日志记录每次进入/退出/忽略/断开
-- 按钮「立即断开远控」：SIGKILL 被控流媒体 helper（实测 UU 守护进程约 3 秒内自动重启，不影响后续使用）
-- 按钮「我知道了，继续」或 Esc：关闭全屏与声音，顶部保留"● 本机被控中 00:00:00 · 点击查看"红色胶囊，默认每 60 秒若仍在被控则再次全屏+响铃
-- 警报音按系统当前音量播放，**不会**自动修改系统音量/静音状态（原“自动解除静音并提到 80”机制已按用户要求整体移除）
-
-## 菜单栏选项
-
-- 测试强提醒（8 秒演示，会响警报 + 语音）
-- 停止当前提醒 / 立即断开远控（仅被控或演示时出现）
-- 忽略后每分钟重复提醒（视觉）
-- 登录时自动启动 / 打开运行日志 / 重新加载监控进程 / 退出
-
-## 命令行调试
+## 五、命令行调试 / 自测
 
 ```bash
-# 静默演示（只弹全屏界面，不发声）
-"/Users/nattreidadottir/Applications/被控守卫.app/Contents/MacOS/UURemoteGuard" --demo --silent
-# 演示含"我知道了"→顶部胶囊流程（建议配合 --silent）
-".../UURemoteGuard" --demo --silent --hud
+BIN="/Users/$USER/Applications/被控守卫.app/Contents/MacOS/UURemoteGuard"
+
+# 静默演示三种样式（8 秒，纯视觉）
+"$BIN" --demo --silent                 # 全屏
+"$BIN" --demo --silent --mode edge     # 屏幕边缘（也支持 --edge）
+"$BIN" --demo --silent --mode corner   # 角落红点（也支持 --corner）
+"$BIN" --demo --silent --hud           # 全屏演示 2.6 秒后模拟「我知道了」
+
+# 模拟一次 20 秒的“本机被控”（不依赖真实远控会话，用于验证完整链路：全屏→HUD→角落红点→历史记录）
+"$BIN" --test-controlled               # 按当前提醒样式
+"$BIN" --test-controlled --hud         # 2.6 秒后自动“我知道了”，保留 HUD + 角落红点
+"$BIN" --test-controlled --mode edge
+"$BIN" --test-controlled --mode corner
+
+# 配置（UserDefaults；不带 -g 的 defaults 命令请加域）
+defaults write com.local.uuremoteguard alertMode -string edge     # full | edge | corner
+defaults write com.local.uuremoteguard edgeWidth -int 80          # 12..220
+defaults write com.local.uuremoteguard fullDurationSec -int 15    # 0..3600
+defaults write com.local.uuremoteguard cornerMask -int 5          # 1 左上 | 2 右上 | 4 左下 | 8 右下
+defaults write com.local.uuremoteguard takeFocus -bool false
+defaults write com.local.uuremoteguard trace -bool true
 ```
 
-## 性能开销（本机实测，2026-12-22 优化后）
+日志：`~/Library/Logs/UURemoteGuard/guard.log`（`ENTRY/EXIT-CONTROLLED`、`baseline-learning/learned`、`alert-shown/dismissed`、`corner-dots built`、`history added`、`hotkey registered` 等）。
 
-- 常驻进程：平均 **0.07% 单核 CPU**、物理内存 **~13 MB**，**零子进程**（不做任何 fork/exec）
-- 全部采样走进程内 API：`proc_pidinfo/proc_pidfdinfo`（套接字）、`IOPMCopyAssertionsByProcess`（电源断言）、`proc_pid_rusage`（CPU）、`CGWindowListCopyWindowInfo`（窗口）、`proc_listallpids`（每 5 秒找进程）
-- 不联网、不读屏幕内容、不加载 GPU、常驻磁盘写入仅每 2 分钟一行心跳日志
-- 对比：优化前每 2 秒拉起 `lsof` + `pmset` 两个子进程，平均约占 1.65% 单核；现改为进程内调用后降为 0.07%
-- 仅在被控提醒弹出期间才有 UI 动画（红框呼吸/警示条滚动），会话结束即停止
+---
 
-## 已知限制
+## 六、性能开销（本机实测，M1 Pro / macOS 27.3）
 
-- 判定依赖网络/CPU 信号，极端情况下若 UU 改版更换进程结构，需根据 `guard.log` 重新校准权重
-- 全屏警告远程端同样可见，对方也可点掉"我知道了"（这是有意设计：远程端可见警示）；点掉后 HUD 仍在，且会每分钟重复提醒
-- `launchctl bootstrap` 在当前环境返回 error 5，暂以 `open -g` 启动；登录自启依赖 LaunchAgent 文件，重启后若未自启可从菜单关闭再开启或手动打开应用
-- 通知中心权限被系统拒绝（ad-hoc 签名），已用 osascript 通知兜底
+- 常驻进程：平均 **~0.07% 单核 CPU**、物理内存 **~13 MB**、**零子进程**（不做任何 fork/exec；全屏/边缘演示期间另有约 0.1~0.2% 单核的绘制开销，结束即停）
+- 采样全部进程内 API：`proc_pidinfo` / `proc_pidfdinfo` / `proc_pid_rusage` / `IOPMCopyAssertionsByProcess` / `CGWindowListCopyWindowInfo` / `proc_listallpids`
+- 角落红点闪烁使用 CoreAnimation opacity 动画（合成器驱动，不占主线程）
+- 不联网、不读屏幕内容、不加载 GPU；常驻磁盘写入仅每 2 分钟一行心跳日志（+ 每次被控历史一行）
+- 对比：早期版本每 2 秒拉起 `lsof` + `pmset` 子进程约 1.65% 单核，已重构为进程内调用 → 0.07%
+
+---
+
+## 七、已知限制
+
+- 判定依赖网络/CPU/线程/窗口信号；若 UU 未来大改版更换完全不同的进程名或传输特征，需按 `guard.log` 的 `tick` 记录重新校准权重（权重集中在 `Sources/main.swift` 的 `GuardMonitor` 顶部常量区）
+- 若启动时本机**已经**处于被控中且 UDP 端口已出现，6 秒基线学习可能把被控端口当成基线而漏掉本次；建议登录自启（空闲时即完成学习）
+- 启动前 6 秒学习期内不触发提醒（正常）；学习完成后才进入判定
+- 全屏/边缘提醒在独占全屏游戏/全屏视频下可能被盖住（macOS 限制）：可用「屏幕角落红点」样式，或保证「在所有显示器上提醒」+ 普通桌面/全屏应用
+- 全屏警告远程端同样可见，对方也可点掉「我知道了」（有意设计：让对方知道本机在报警）；点掉后 HUD + 角落红点仍在，但**同一次被控不再自动弹窗**（按 `⌃⌥G` 或点 HUD 可重开）
+- `launchctl bootstrap` 在部分环境返回 error 5，`build.sh` 会自动回退 `open -g` 拉起；登录自启依赖 LaunchAgent 文件（重启后若未自启，手动开一次 App 即可）
+- 通知中心权限在 ad-hoc 签名下可能被系统拒绝，已用 `osascript` 通知兜底（无声音）
+- **静音**：无警报音/语音播报代码（按用户要求移除；Windows 版有可选声音，macOS 版不启用）
+- 未移植：Windows 的「控制他人」检测（蓝盾/历史）、自动更新（GitHub Releases）、图形化设置主窗口/安装包（macOS 用菜单栏设置 + `build.sh` 即可）
