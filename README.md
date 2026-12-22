@@ -94,6 +94,7 @@ cd windows
 ### 已完成的实机验证
 
 - **自动更新端到端（v1.3.0，真实 GitHub Release `v1.3.0`，资产带 SHA-256 digest）**：`Version=1.2.0` 旧版测试 exe 放入隔离目录（独立 `LOCALAPPDATA`）→ 启动 1.2 秒后检查 API 发现 v1.3.0 → 下载 `UURemoteGuard.exe`（`source=api`、`digest=true`；经已保存 ProxyServer 约 4.6 秒完成 6.4 MB，环境代理被阻断时自动切换路由）→ 校验大小 / SHA-256 / PE `ProductVersion` → 日志 `update-applying` → 旧 exe 改名 `.old`、写入新 exe、释放单实例互斥 → 以相同参数启动新版本 → `update-applied from=1.2.0 to=1.3.0`、`app-start version=1.3.0`、随后 `update-check-result uptodate`；`.old` 被新进程自动清理，updates 目录清空
+- 备用清单回退：将 API 指向不存在的 Release（全部路由失败）→ 自动回退 `raw.githubusercontent.com/.../main/update.json`（经已保存 ProxyServer）→ 日志 `source=manifest` → 同样完成下载 / SHA-256 + PE 版本校验 / 原地替换 / 重启（`update-applied from=1.2.0 to=1.3.0`）
 - 更新界面：常规页「软件更新」卡片 idle / 下载 41% / ready（立即更新）/ error / uptodate 离屏渲染检查通过
 - 编译与打包：主程序 / 探针 / 安装包 v1.3.0（内嵌图标、PerMonitorV2 manifest、1.3.0 版本信息；单文件 exe 约 6.4 MB）；1.3.0 静默安装 / 静默卸载复测通过，绿色版 zip 内容校验通过
 - 真实桌面 3840×1600 @150%：全屏/边缘提醒、主界面 6 页、安装向导、角落红点位掩码；模拟点击写入 `corner_mask`（15 → 14 → 15 → 7）

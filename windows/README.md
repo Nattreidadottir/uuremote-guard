@@ -157,6 +157,7 @@ UUG_UPDATE_PROXY=http://host:port
 
 - ✅ v1.3.0 自动更新端到端（真实 GitHub Release `v1.3.0`，资产带 SHA-256 digest）：
   - 构建 `Version=1.2.0` 的旧版测试 exe 在隔离目录运行：`update-check-start` → `update-available latest=1.3.0 asset=UURemoteGuard.exe digest=true source=api` → 下载（经已保存 ProxyServer 约 4.6 秒下完 6.4 MB；环境代理被阻断时路由自动切换）→ `update-downloaded` → `update-ready` → `update-applying` → `update-applied from=1.2.0 to=1.3.0` → 旧进程退出、新进程 `app-start version=1.3.0`（相同参数继续运行）→ 再次检查 `update-check-result uptodate`；`.old` 自动清理、updates 目录清空
+  - 备用清单回退：API 指向不存在的 Release（全部路由失败）→ 自动回退 `raw.githubusercontent.com/.../main/update.json`（经已保存 ProxyServer）→ `source=manifest` → 同样完成下载 / 校验 / 原地替换 / 重启
   - 常规页「软件更新」卡片：idle / downloading 41% / ready（立即更新）/ error / uptodate 状态渲染检查通过；下载完成托盘气泡与 700ms 后应用（空闲时）
   - v1.3.0 静默安装 / 静默卸载复测通过；绿色版 zip 校验通过
 - ✅ 编译：主程序 / 探针 / 安装包（v1.3.0）构建通过；exe 内嵌图标、manifest（PerMonitorV2）与 1.3.0 版本信息资源（单文件 exe 约 6.4 MB）
