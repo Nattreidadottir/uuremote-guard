@@ -1132,7 +1132,6 @@ func (a *App) exitControlled(now time.Time, reason string) {
 		a.dismissAlert(true)
 	}
 	a.hideHud()
-	a.snoozeUntil = time.Time{}
 	a.onStateChanged()
 }
 

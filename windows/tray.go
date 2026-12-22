@@ -273,7 +273,6 @@ func (a *App) togglePause() {
 			a.dismissAlert(true)
 		}
 		a.hideHud()
-		a.snoozeUntil = time.Time{}
 		logf("guard-paused")
 	} else {
 		logf("guard-resumed")

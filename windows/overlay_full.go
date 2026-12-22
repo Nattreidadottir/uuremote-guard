@@ -339,9 +339,6 @@ func (ov *FullOverlay) render(now time.Time) {
 		} else {
 			parts = append(parts, "按 Ctrl+Alt+G 收起（未接管鼠标键盘，可继续当前操作）")
 		}
-		if !ov.demo && a.cfg.ReAlert {
-			parts = append(parts, fmt.Sprintf("若仍被控每 %d 秒再次提醒", a.cfg.ReAlertIntervalSec))
-		}
 		if !a.alert.Deadline.IsZero() {
 			rem := int(a.alert.Deadline.Sub(now).Seconds() + 0.999)
 			if rem < 0 {

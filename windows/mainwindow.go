@@ -29,12 +29,13 @@ type Hit struct {
 
 // UI wraps a surface with logical-coordinate drawing helpers (logical px @96dpi).
 type UI struct {
-	a      *App
-	s      *Surface
-	g      *GC
-	S      float64
-	scroll float64 // vertical scroll offset in logical px (content moves up)
-	noHit  bool    // drawing into a pure-preview layer: do not register hit areas
+	a         *App
+	s         *Surface
+	g         *GC
+	S         float64
+	scroll    float64 // drawing offset in layer-local logical px
+	hitScroll float64 // viewport scroll applied when registering hit regions (client coords)
+	noHit     bool    // drawing into a pure-preview layer: do not register hit areas
 }
 
 func (u *UI) px(v float64) int { return int(math.Round(v * u.S)) }
@@ -100,12 +101,13 @@ func (u *UI) ellipsis(x, cy, w float64, str string, c uint32, sz float64, weight
 	u.g.TextEllipsis(u.px(x), u.py(cy)-h/2, u.px(w), str, c, u.fontPx(sz), weight, face)
 }
 
-// addHit registers a clickable area given in scrolled logical coordinates.
+// addHit registers a clickable area given in content logical coordinates.
+// hitScroll converts content visuals into on-screen client coordinates.
 func (u *UI) addHit(id string, x, y, w, h float64) {
 	if u.noHit {
 		return
 	}
-	u.a.addHit(id, x, y-u.scroll, w, h, u.S)
+	u.a.addHit(id, x, y-u.hitScroll, w, h, u.S)
 }
 
 func (a *App) addHit(id string, x, y, w, h float64, S float64) {
@@ -432,16 +434,23 @@ func (a *App) renderScrollPage(u *UI, S float64) {
 		return
 	}
 	a.layerSurf.Clear(colBg)
-	lu := &UI{a: a, s: a.layerSurf, g: NewGC(a.layerSurf), S: S, scroll: float64(a.scrollMain)}
+	// draw the layer at content coordinates (scroll 0); the viewport crop below
+	// applies scrollMain once, and hit regions use the same viewport offset.
+	lu := &UI{a: a, s: a.layerSurf, g: NewGC(a.layerSurf), S: S, hitScroll: float64(a.scrollMain)}
 	a.pageAlertContent(lu)
 	lu.g.Close()
 	top := int(math.Round(80 * S))
 	sp := int(math.Round(float64(a.scrollMain) * S))
+	x0 := int(math.Round(contX * S))
 	if top < 0 {
 		top = 0
 	}
-	if top < s.H {
-		pBitBlt.Call(s.DC, 0, uintptr(top), uintptr(s.W), uintptr(s.H-top), a.layerSurf.DC, 0, uintptr(top+sp), SRCCOPY)
+	if x0 < 0 {
+		x0 = 0
+	}
+	if top < s.H && x0 < s.W {
+		// only blit the content column so sidebar and its navigation stay intact
+		pBitBlt.Call(s.DC, uintptr(x0), uintptr(top), uintptr(s.W-x0), uintptr(s.H-top), a.layerSurf.DC, uintptr(x0), uintptr(top+sp), SRCCOPY)
 	}
 	// slim scroll indicator
 	tx := contX + contW + 12.0
@@ -1250,9 +1259,6 @@ func (a *App) onMainClick(id string) {
 	case "allMon":
 		a.cfg.AllMonitors = !a.cfg.AllMonitors
 		needSave = true
-	case "reAlert":
-		a.cfg.ReAlert = !a.cfg.ReAlert
-		needSave = true
 	case "sound":
 		a.cfg.SoundEnabled = !a.cfg.SoundEnabled
 		if !a.cfg.SoundEnabled && a.sound.IsPlaying() {
@@ -1302,16 +1308,6 @@ func (a *App) onMainClick(id string) {
 		needSave = true
 	case "sdur+":
 		a.cfg.SoundDurationSec = stepDur(a.cfg.SoundDurationSec, 5)
-		needSave = true
-	case "reInt-":
-		if a.cfg.ReAlertIntervalSec > 10 {
-			a.cfg.ReAlertIntervalSec -= 10
-		}
-		needSave = true
-	case "reInt+":
-		if a.cfg.ReAlertIntervalSec < 600 {
-			a.cfg.ReAlertIntervalSec += 10
-		}
 		needSave = true
 	case "demoFull":
 		a.startDemo("full")

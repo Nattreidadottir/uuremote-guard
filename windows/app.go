@@ -65,7 +65,6 @@ type App struct {
 	scrollMain     int
 	layerSurf      *Surface
 	sound          *Alarm
-	snoozeUntil    time.Time
 	manualKillAt   time.Time
 	manualKillByMe bool
 	adminAskAt     time.Time

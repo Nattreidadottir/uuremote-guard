@@ -108,9 +108,6 @@ func buildDemoApp(args []string) *App {
 	if hasArg(args, "--nofocus") {
 		a.cfg.TakeFocus = false
 	}
-	if hasArg(args, "--norealert") {
-		a.cfg.ReAlert = false
-	}
 	a.cfg.StartMinimized = hasArg(args, "--startmin")
 	a.page = page
 	a.dpi = int(math.Round(96 * scale))

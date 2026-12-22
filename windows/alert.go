@@ -125,7 +125,6 @@ func (a *App) startAlert(demo bool, mode string) {
 		ar.Active = false
 	}
 
-	a.snoozeUntil = time.Time{}
 	logf("alert-shown mode=%s screens=%d demo=%v focus=%v duration=%ds soundUntil=%v", mode, len(mons), demo, ar.Focus, a.displayDuration(mode), !ar.SoundUntil.IsZero())
 	a.hideHud()
 	a.onStateChanged()
@@ -178,20 +177,13 @@ func (a *App) dismissAlert(auto bool) {
 		a.onStateChanged()
 		return
 	}
-	if a.mon.Controlled {
-		if wasMode != "corner" {
-			a.showHud()
-		} else {
-			a.hideHud()
-		}
-		if a.cfg.ReAlert && !a.mon.Paused {
-			a.snoozeUntil = time.Now().Add(time.Duration(a.cfg.ReAlertIntervalSec) * time.Second)
-		} else {
-			a.snoozeUntil = time.Time{}
-		}
+	// Once dismissed during a controlled session, the alert window is not
+	// shown automatically again until the next controlled session. The user
+	// can still reopen it explicitly by clicking the HUD pill or hotkey.
+	if a.mon.Controlled && wasMode != "corner" {
+		a.showHud()
 	} else {
 		a.hideHud()
-		a.snoozeUntil = time.Time{}
 	}
 	a.onStateChanged()
 }
@@ -202,7 +194,6 @@ func (a *App) reopenAlert() {
 		return
 	}
 	a.hideHud()
-	a.snoozeUntil = time.Time{}
 	a.startAlert(false, a.cfg.AlertMode)
 }
 
@@ -297,11 +288,6 @@ func (a *App) housekeeping(now time.Time) {
 			// corner style: the ring session ends, persistent dots continue
 			a.dismissAlert(true)
 		}
-	}
-	ar = &a.alert
-	if a.mon.Controlled && !a.mon.Paused && !ar.Active && a.cfg.ReAlert && !a.snoozeUntil.IsZero() && now.After(a.snoozeUntil) {
-		a.snoozeUntil = time.Time{}
-		a.startAlert(false, a.cfg.AlertMode)
 	}
 	// tray icon blink while alert / controlled
 	blinkPeriod := 420 * time.Millisecond

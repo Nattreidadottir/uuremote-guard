@@ -10,7 +10,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 DEV="${UUG_DEV:-$ROOT/../dev}"
 DIST="${UUG_DIST:-$ROOT/dist}"
-VER="1.2.0"
+VER="1.2.1"
 export GO111MODULE=on
 export CGO_ENABLED=0
 

@@ -29,8 +29,6 @@ type Config struct {
 	CornerMask         int    `json:"corner_mask"`        // corners to show: 1=TL 2=TR 4=BL 8=BR (default 15 = all four)
 	TakeFocus          bool   `json:"take_focus"`         // take mouse/keyboard focus during alert
 	AllMonitors        bool   `json:"all_monitors"`       // alert on every monitor
-	ReAlert            bool   `json:"re_alert"`           // alert again after dismiss while still controlled
-	ReAlertIntervalSec int    `json:"re_alert_interval_sec"`
 	SoundEnabled       bool   `json:"sound_enabled"`
 	Volume             int    `json:"volume"` // 0..100
 	LaunchAtLogin      bool   `json:"launch_at_login"`
@@ -53,8 +51,6 @@ func defaultConfig() Config {
 		CornerMask:         15,
 		TakeFocus:          true,
 		AllMonitors:        true,
-		ReAlert:            true,
-		ReAlertIntervalSec: 60,
 		SoundEnabled:       true,
 		Volume:             70,
 		LaunchAtLogin:      false,
@@ -108,12 +104,6 @@ func (c *Config) sanitize() {
 	c.CornerMask &= 15
 	if c.CornerMask == 0 {
 		c.CornerMask = 15
-	}
-	if c.ReAlertIntervalSec < 10 {
-		c.ReAlertIntervalSec = 10
-	}
-	if c.ReAlertIntervalSec > 3600 {
-		c.ReAlertIntervalSec = 3600
 	}
 	if c.Volume < 0 {
 		c.Volume = 0
