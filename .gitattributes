@@ -1,0 +1,6 @@
+* text=auto
+
+# Windows 脚本保持原样：.ps1 必须保留 UTF-8 BOM（PowerShell 5.1 解析中文需要）
+*.ps1 -text
+*.cmd text eol=crlf
+*.vbs text eol=crlf

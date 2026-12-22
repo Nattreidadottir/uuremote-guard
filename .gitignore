@@ -1,0 +1,17 @@
+# 本地私有（WorkBuddy 记忆/会话，不发布）
+.workbuddy/
+
+# macOS 构建产物（图标 iconset / .app / 二进制）
+macos/build/
+*.app
+
+# 系统与编辑器杂项
+.DS_Store
+__MACOSX/
+.vscode/
+.idea/
+*.swp
+
+# 日志与临时文件
+*.log
+*.tmp
