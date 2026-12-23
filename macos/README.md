@@ -1,4 +1,4 @@
-# 被控守卫 · macOS 版（UURemoteGuard for macOS v1.4.0）
+# 被控守卫 · macOS 版（UURemoteGuard for macOS v1.4.1）
 
 给 **网易 UU远程 / GameViewer** 补一个「被控强提醒」的原生 macOS 菜单栏应用（`LSUIElement`，无 Dock 图标）。
 当本机正在被外部设备远程控制时，立即按你选择的提醒样式提醒：**全屏红屏 / 屏幕边缘警示框（中间透明）/ 屏幕角落闪烁红点**，并可选屏幕角落常驻红点；
@@ -6,6 +6,8 @@
 
 > v1.4.0 对齐 Windows 原生版（v1.3.0）的核心能力：现场学习空闲基线、`GameViewerServer` 新进程名兼容、三种提醒样式 + 独立时长、
 > 关闭后同次被控不再自动弹窗、全局热键 `⌃⌥G`、暂停守护、历史记录（JSONL / CSV 导出）、`--test-controlled` 开发自测。
+>
+> **v1.4.1** 新增 DMG 安装包（`package-dmg.sh` 生成，含拖拽安装界面、背景图、卷图标与安装说明），已发布到 GitHub Releases。
 
 ---
 
@@ -30,22 +32,51 @@
 
 ---
 
-## 二、安装位置
+## 二、下载安装（DMG）
+
+从 [GitHub Releases](https://github.com/Nattreidadottir/uuremote-guard/releases/latest) 下载 **`UURemoteGuard-1.4.1-macOS.dmg`**（约 1.4 MB）：
+
+1. 双击打开 DMG，将「被控守卫」拖入右侧 `Applications` 文件夹
+2. 首次打开：本安装包为临时签名（ad-hoc，未使用 Apple 开发者证书、未公证），从网络下载后系统会拦截，任选其一放行：
+   - 图形界面：**系统设置 → 隐私与安全性 → 仍要打开**
+   - 终端：`xattr -dr com.apple.quarantine "/Applications/被控守卫.app"`
+3. 启动后菜单栏出现盾牌图标即开始守护（无 Dock 图标），首次约 6 秒学习本机空闲基线
+
+- 系统要求：macOS 11 Big Sur 或更高版本，Apple Silicon（arm64）
+- 校验：`shasum -a 256 UURemoteGuard-1.4.1-macOS.dmg`（Release 页同时附 `.sha256` 文件）
+- DMG 内附 `安装说明.txt`；窗口背景与图标位置由 `package-dmg.sh`（dmgbuild）生成
+
+**自行打包 / 构建**
+
+```bash
+cd macos
+./build.sh               # 编译并安装到 ~/Applications + 注册 LaunchAgent + 启动
+./build.sh --no-install  # 只编译 build/被控守卫.app，不改动本机
+./package-dmg.sh         # 生成 dist/UURemoteGuard-1.4.1-macOS.dmg（不改动本机；首次自动装 dmgbuild）
+./package-dmg.sh --plain # 纯 hdiutil 打包（无背景/排版，离线可用）
+```
+
+> `package-dmg.sh` 需要 `python3`；缺少 dmgbuild 时会在 `build/.dmgvenv` 自动 `pip install dmgbuild`（失败则回退纯 hdiutil，不影响生成可用 DMG）。
+
+---
+
+## 三、安装位置
 
 | 项目 | 路径 |
 |---|---|
-| 应用 | `~/Applications/被控守卫.app`（菜单栏盾牌图标，无 Dock 图标） |
+| 安装包 | `dist/UURemoteGuard-<版本>-macOS.dmg`（`./package-dmg.sh` 生成；含 App、Applications 快捷方式、安装说明） |
+| 应用（脚本安装） | `~/Applications/被控守卫.app`（`./build.sh`；菜单栏盾牌图标，无 Dock 图标） |
 | 登录自启动 | `~/Library/LaunchAgents/com.local.uuremoteguard.plist`（菜单「登录时自动启动」开关） |
 | 运行日志 | `~/Library/Logs/UURemoteGuard/guard.log` |
 | 历史记录 | `~/Library/Application Support/UURemoteGuard/history.jsonl` / 导出 `history.csv` |
 | 配置 | `UserDefaults` domain `com.local.uuremoteguard`（菜单里改，或 `defaults write`） |
-| 源码 | 仓库 `macos/`（`./build.sh` 一键编译 → 生成图标/Info.plist → 安装 → 注册 LaunchAgent → 启动） |
+| 源码 | 仓库 `macos/`（`build.sh` 编译安装；`package-dmg.sh` 打包 DMG；`Sources/dmgbg.swift` 生成 DMG 背景） |
 
 依赖：macOS 11+、Xcode Command Line Tools（`swiftc` / `iconutil` / `codesign`），无第三方依赖。链接框架：Cocoa、CoreGraphics、UserNotifications、IOKit、Carbon（热键）。
 
 ---
 
-## 三、菜单说明
+## 四、菜单说明
 
 点菜单栏盾牌图标（`菜单` 每次打开动态刷新）：
 
@@ -68,7 +99,7 @@
 
 ---
 
-## 四、检测原理（与 Windows 版 `windows/monitor.go` 对齐）
+## 五、检测原理（与 Windows 版 `windows/monitor.go` 对齐）
 
 监测对象：UU远程 被控端 helper 进程（新版 `GameViewerServer` / 旧版 `UURemoteServer`；按进程名规则匹配，容忍大小写/分隔符/变体，排除 guard/probe/setup/uninstall，同时不依赖安装路径或版本号）。
 空闲时它只保持信令连接；本机被控时会新增 UDP 媒体流端口、新增已建立 TCP 连接、CPU 升高、线程数增加、或被控状态窗口出现。
@@ -95,7 +126,7 @@
 
 ---
 
-## 五、命令行调试 / 自测
+## 六、命令行调试 / 自测
 
 ```bash
 BIN="/Users/$USER/Applications/被控守卫.app/Contents/MacOS/UURemoteGuard"
@@ -125,7 +156,7 @@ defaults write com.local.uuremoteguard trace -bool true
 
 ---
 
-## 六、性能开销（本机实测，M1 Pro / macOS 27.3）
+## 七、性能开销（本机实测，M1 Pro / macOS 27.3）
 
 - 常驻进程：平均 **~0.07% 单核 CPU**、物理内存 **~13 MB**、**零子进程**（不做任何 fork/exec；全屏/边缘演示期间另有约 0.1~0.2% 单核的绘制开销，结束即停）
 - 采样全部进程内 API：`proc_pidinfo` / `proc_pidfdinfo` / `proc_pid_rusage` / `IOPMCopyAssertionsByProcess` / `CGWindowListCopyWindowInfo` / `proc_listallpids`
@@ -135,7 +166,7 @@ defaults write com.local.uuremoteguard trace -bool true
 
 ---
 
-## 七、已知限制
+## 八、已知限制
 
 - 判定依赖网络/CPU/线程/窗口信号；若 UU 未来大改版更换完全不同的进程名或传输特征，需按 `guard.log` 的 `tick` 记录重新校准权重（权重集中在 `Sources/main.swift` 的 `GuardMonitor` 顶部常量区）
 - 若启动时本机**已经**处于被控中且 UDP 端口已出现，6 秒基线学习可能把被控端口当成基线而漏掉本次；建议登录自启（空闲时即完成学习）
@@ -143,6 +174,7 @@ defaults write com.local.uuremoteguard trace -bool true
 - 全屏/边缘提醒在独占全屏游戏/全屏视频下可能被盖住（macOS 限制）：可用「屏幕角落红点」样式，或保证「在所有显示器上提醒」+ 普通桌面/全屏应用
 - 全屏警告远程端同样可见，对方也可点掉「我知道了」（有意设计：让对方知道本机在报警）；点掉后 HUD + 角落红点仍在，但**同一次被控不再自动弹窗**（按 `⌃⌥G` 或点 HUD 可重开）
 - `launchctl bootstrap` 在部分环境返回 error 5，`build.sh` 会自动回退 `open -g` 拉起；登录自启依赖 LaunchAgent 文件（重启后若未自启，手动开一次 App 即可）
+- 安装包为临时签名（ad-hoc）、未公证：从网络下载后首次打开会被 Gatekeeper 拦截，需在「系统设置 → 隐私与安全性」点「仍要打开」，或 `xattr -dr com.apple.quarantine` 移除隔离属性
 - 通知中心权限在 ad-hoc 签名下可能被系统拒绝，已用 `osascript` 通知兜底（无声音）
 - **静音**：无警报音/语音播报代码（按用户要求移除；Windows 版有可选声音，macOS 版不启用）
-- 未移植：Windows 的「控制他人」检测（蓝盾/历史）、自动更新（GitHub Releases）、图形化设置主窗口/安装包（macOS 用菜单栏设置 + `build.sh` 即可）
+- 未移植：Windows 的「控制他人」检测（蓝盾/历史）、自动更新（GitHub Releases）、图形化设置主窗口（macOS 用菜单栏设置；安装包由 `package-dmg.sh` 生成 DMG）

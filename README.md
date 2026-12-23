@@ -21,7 +21,7 @@ UU远程 本身在被控时只有一个很容易忽略的「本机被控中」�
 
 | 平台 | 形态 | 技术栈 | 状态 |
 |---|---|---|---|
-| **macOS** 11+ | 原生菜单栏 App（`被控守卫.app`，无 Dock 图标），**v1.4.0** | Swift + AppKit + CoreGraphics + IOKit + Carbon + libproc | ✅ 已构建、实机验证（含一次真实被控 2~3 秒触发）；v1.4.0 对齐 Windows 核心功能（基线学习 / 三样式 / 热键 / 历史） |
+| **macOS** 11+ | 原生菜单栏 App（`被控守卫.app`，无 Dock 图标），**v1.4.1**，提供 DMG 安装包（GitHub Releases） | Swift + AppKit + CoreGraphics + IOKit + Carbon + libproc | ✅ 已构建、实机验证（含一次真实被控 2~3 秒触发）；v1.4.0 对齐 Windows 核心功能，v1.4.1 新增 DMG 安装包 |
 | **Windows** 10/11 x64 | 原生桌面软件（安装包 / 绿色版 zip / 单文件 exe），**v1.3.0** | Go 1.23 + Win32 + GDI+（无第三方运行时） | ✅ 已构建、实机验证并发布 GitHub Release；真实被控阈值待校准 |
 
 两套实现**检测思路一致**：盯住 UU远程 被控端负责抓屏/编码/推流的 helper 进程
@@ -106,9 +106,24 @@ cd windows
 
 ---
 
-## 🍎 macOS 版（原生 v1.4.0）
+## 🍎 macOS 版（原生 v1.4.1）
 
 完整说明见 [`macos/README.md`](macos/README.md)。
+
+### 下载安装（DMG）
+
+从 [GitHub Releases](https://github.com/Nattreidadottir/uuremote-guard/releases/latest) 下载 **`UURemoteGuard-1.4.1-macOS.dmg`**（约 1.4 MB）：
+
+1. 双击打开 DMG，把「被控守卫」拖入右侧 Applications 文件夹
+2. 首次打开：安装包为临时签名（ad-hoc，未使用 Apple 开发者证书、未公证），系统可能提示“无法打开”/“未验证开发者”，请到 **系统设置 → 隐私与安全性 → 仍要打开**；或执行：
+   ```bash
+   xattr -dr com.apple.quarantine "/Applications/被控守卫.app"
+   ```
+3. 启动后菜单栏出现盾牌图标即开始守护（无 Dock 图标），首次约 6 秒学习本机空闲基线
+
+> 系统要求：macOS 11 Big Sur 或更高版本（Apple Silicon / arm64）。DMG 内附 `安装说明.txt`。
+
+![macOS DMG 安装界面](docs/mac-dmg.png)
 
 ### 功能特性
 
@@ -133,13 +148,17 @@ cd windows
 
 ```bash
 cd macos
-./build.sh        # 编译 Swift → 生成图标/Info.plist → 安装到 ~/Applications/被控守卫.app → 写 LaunchAgent → 启动
+./build.sh               # 编译 Swift → 生成图标/Info.plist → 安装到 ~/Applications/被控守卫.app → 写 LaunchAgent → 启动
+./build.sh --no-install  # 只编译出 build/被控守卫.app，不改动本机安装
+./package-dmg.sh         # 打包安装镜像 → dist/UURemoteGuard-1.4.1-macOS.dmg（不改动本机安装）
+./package-dmg.sh --plain # 纯 hdiutil 打包（无背景/图标排版，离线可用）
 ```
 
 - 应用：`~/Applications/被控守卫.app`（菜单栏盾牌图标，`LSUIElement`，无 Dock 图标）
 - 登录自启：`~/Library/LaunchAgents/com.local.uuremoteguard.plist`（菜单里「登录时自动启动」可开关）
 - 日志：`~/Library/Logs/UURemoteGuard/guard.log`；历史：`~/Library/Application Support/UURemoteGuard/history.jsonl`
-- 依赖：macOS 11+、Xcode Command Line Tools（`swiftc`、`iconutil`、`codesign`）。无第三方依赖。
+- 依赖：macOS 11+、Xcode Command Line Tools（`swiftc`、`iconutil`、`codesign`），无第三方运行时依赖。
+- 打包 DMG：需要 `python3`；`package-dmg.sh` 首次运行会在 `macos/build/.dmgvenv` 自动安装 [dmgbuild](https://pypi.org/project/dmgbuild/) 写入背景图与图标位置（失败自动回退纯 hdiutil）。DMG 内含 App、Applications 快捷方式、`安装说明.txt`、背景图与卷图标。
 
 ### 菜单说明
 
@@ -196,9 +215,10 @@ BIN="/Users/$USER/Applications/被控守卫.app/Contents/MacOS/UURemoteGuard"
 - 全屏/边缘提醒在独占全屏游戏/全屏视频下可能被盖住（macOS 限制）：可用「屏幕角落红点」样式
 - 全屏警告远程端同样可见，对方也可点掉「我知道了」（有意设计：让对方知道本机在报警）；点掉后 HUD + 角落红点仍在，同一次被控不再自动弹窗，`⌃⌥G` 或点 HUD 可重开
 - `launchctl bootstrap` 在部分环境返回 error 5，构建脚本自动回退 `open -g`；登录自启依赖 LaunchAgent 文件（重启后若未自启手动开一次 App 即可）
+- 安装包为临时签名（ad-hoc）、未公证：从网络下载后首次打开会被 Gatekeeper 拦截，需在「系统设置 → 隐私与安全性」点「仍要打开」，或执行 `xattr -dr com.apple.quarantine` 移除隔离属性
 - 通知中心权限在 ad-hoc 签名下可能被系统拒绝，已用 `osascript` 通知兜底（无声音）
 - **纯视觉静音**：无警报音/语音/音量修改（按用户要求移除；Windows 版有可选声音，macOS 版不启用）
-- 未移植 Windows 的「控制他人」检测、GitHub Releases 自动更新、图形化设置主窗口/安装包（macOS 用菜单栏设置 + `build.sh`）
+- 未移植 Windows 的「控制他人」检测、GitHub Releases 自动更新、图形化设置主窗口（macOS 用菜单栏设置；安装包由 `package-dmg.sh` 生成 DMG）
 
 ---
 
@@ -210,6 +230,7 @@ BIN="/Users/$USER/Applications/被控守卫.app/Contents/MacOS/UURemoteGuard"
 ├── LICENSE                      # MIT
 ├── docs/
 │   ├── mac-overlay.jpg          # macOS 全屏提醒效果
+│   ├── mac-dmg.png              # macOS DMG 安装界面
 │   ├── windows-alert.png        # Windows 全屏提醒渲染效果
 │   ├── windows-settings.png     # Windows 提醒设置页
 │   └── windows-update.png       # Windows 常规页「软件更新」界面
@@ -217,7 +238,9 @@ BIN="/Users/$USER/Applications/被控守卫.app/Contents/MacOS/UURemoteGuard"
 ├── macos/                       # macOS 原生版（Swift）
 │   ├── Sources/main.swift       # 监控（基线学习）/状态机/菜单栏/全屏+边缘+角落提醒/HUD/热键/历史
 │   ├── Sources/icon.swift       # 代码生成 App 图标 iconset
-│   ├── build.sh
+│   ├── Sources/dmgbg.swift      # DMG 安装窗口背景图生成（1x + @2x）
+│   ├── build.sh                 # 编译并安装（--no-install 只构建）
+│   ├── package-dmg.sh           # 打包 DMG（dmgbuild 排版 / --plain 纯 hdiutil）
 │   └── README.md
 └── windows/                     # Windows 原生版（Go + Win32 + GDI+）
     ├── *.go                     # 主程序、提醒覆盖层、设置界面、监控、自动更新、安装器、卸载器等
@@ -251,6 +274,7 @@ BIN="/Users/$USER/Applications/被控守卫.app/Contents/MacOS/UURemoteGuard"
 - [x] Windows：在 GitHub Releases 发布预编译安装包 / 绿色版（v1.3.0，含 `SHA256SUMS.txt` 与回退清单 `update.json`）
 - [x] Windows：GitHub Releases 自动更新（校验 SHA-256 / PE 版本、空闲时原地替换重启、代理回退）
 - [x] macOS v1.4.0：对齐 Windows 核心能力（6 秒基线学习、GameViewer 进程名、三种提醒样式 + 独立时长、关闭后不复弹、⌃⌥G 热键、暂停守护、历史记录/CSV、`--test-controlled`）
+- [x] macOS v1.4.1：新增 DMG 安装包（拖拽安装界面 + 背景图 + 卷图标 + 安装说明），发布 GitHub Releases
 - [ ] Windows：真实被控会话用 `信号探针.exe --probe` 校准阈值；确认真实「控制他人」与 UAC 断开路径
 - [ ] macOS：开机自启在全新机器上的首次验证
 - [ ] 可选：统一配置文件 / 中英双语界面；macOS 版图形化设置窗口（目前为菜单栏设置）
