@@ -1,8 +1,9 @@
 # 本地私有（WorkBuddy 记忆/会话，不发布）
 .workbuddy/
 
-# macOS 构建产物（图标 iconset / .app / 二进制）
+# macOS 构建产物（图标 iconset / .app / 二进制 / 打包产物）
 macos/build/
+macos/dist/
 *.app
 
 # Windows 构建产物（build.sh 生成）

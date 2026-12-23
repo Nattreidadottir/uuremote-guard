@@ -7,7 +7,7 @@ import Darwin
 import Carbon
 
 // ============================================================================
-//  被控守卫 (UURemoteGuard) macOS v1.4.0
+//  被控守卫 (UURemoteGuard) macOS v1.4.1
 //  - 监测 UU远程 / GameViewer 被控端 helper 进程（UURemoteServer / GameViewerServer）
 //  - 启动后 6 秒现场学习本机空闲基线（UDP 端口集合 / 已建立 TCP / 线程数）
 //  - 三种提醒样式：全屏提醒 / 屏幕边缘提醒（中间透明）/ 屏幕角落红点
@@ -17,6 +17,7 @@ import Carbon
 // ============================================================================
 
 let GUARD_APP_NAME = "被控守卫"
+let GUARD_VERSION = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.4.1"
 let UU_GUI_BUNDLE_ID = "com.netease.uuremote"
 let DEMO_NOTIFICATION = Notification.Name("com.local.uuremoteguard.demo")
 let HOTKEY_SIGNATURE: OSType = 0x55554744 // 'UUGD'
@@ -1305,7 +1306,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         GuardConfig.registerDefaults()
-        log.log("=== \(GUARD_APP_NAME) macOS v1.4.0 launched (pid \(getpid())) ===")
+        log.log("=== \(GUARD_APP_NAME) macOS v\(GUARD_VERSION) launched (pid \(getpid())) ===")
         setupStatusItem()
         setupNotifications()
         setupMonitor()
